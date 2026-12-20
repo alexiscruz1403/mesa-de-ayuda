@@ -9,4 +9,11 @@ export const queryKeys = {
   customer: (id: string) => ['customer', id] as const,
   companies: (filters?: object) => ['companies', filters ?? {}] as const,
   companiesAll: ['companies'] as const,
+  tickets: (filters?: object) => ['tickets', filters ?? {}] as const,
+  ticketsAll: ['tickets'] as const,
+  ticket: (number: number) => ['ticket', number] as const,
+  ticketTimeline: (number: number) => ['ticket', number, 'timeline'] as const,
+  viewCounts: ['tickets', 'views'] as const,
+  categories: ['categories'] as const,
+  tags: ['tags'] as const,
 };
