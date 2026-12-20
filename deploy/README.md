@@ -59,5 +59,5 @@ Images are built on the VPS: avoid pushing to `main` of two projects at the same
 bash deploy/app.sh ps
 bash deploy/app.sh logs -f api
 bash deploy/app.sh run --rm migrate                          # prisma migrate deploy
-bash deploy/app.sh run --rm migrate pnpm exec prisma db seed # demo data (from stage 1)
+bash deploy/app.sh run --rm migrate pnpm exec prisma db seed # reload demo data (deploy.sh already does it)
 ```

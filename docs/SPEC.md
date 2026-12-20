@@ -1178,7 +1178,7 @@ git clone https://github.com/alexiscruz1403/sistema-soporte.git ~/apps/soporte
 cd ~/apps/soporte
 bash deploy/setup-vps.sh     # crea ~/portfolio/soporte/api.env
 bash deploy/deploy.sh        # base del proyecto + build + migraciones + arranque + Caddy
-bash deploy/app.sh run --rm migrate pnpm exec prisma db seed   # datos de demo, una vez
+bash deploy/app.sh run --rm migrate pnpm exec prisma db seed   # recarga los datos demo (deploy.sh ya lo hace en cada deploy)
 curl https://soporte.alexis-cruz.website/api/v1/health
 ```
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Deploy on the VPS (GitHub Actions runs it over SSH after updating the checkout).
-# Checks the shared infrastructure, builds the images, migrates and restarts.
+# Checks the shared infrastructure, builds the images, migrates, reloads the demo data and restarts.
+# The seed truncates and reloads its tables: this is a demo, so every deploy starts clean.
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -40,6 +41,9 @@ app --profile tools build
 
 echo "→ Migrations"
 app run --rm migrate
+
+echo "→ Demo data (truncates and reloads)"
+app run --rm migrate pnpm exec prisma db seed
 
 echo "→ API and web"
 app up -d --wait --remove-orphans api web
