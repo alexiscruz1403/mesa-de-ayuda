@@ -1,0 +1,65 @@
+import type { Message, Notification, PresenceStatus, ReadReceipt } from '@helpdesk/shared';
+import type { Logger } from 'pino';
+import type { Actor } from './actor';
+
+/** What every ticket signal carries: enough to pick the rooms, nothing staff-only leaks out. */
+export interface TicketRef {
+  id: string;
+  number: number;
+  subject: string;
+  customerId: string;
+  teamId: string | null;
+  assigneeId: string | null;
+}
+
+/**
+ * Domain events (SPEC §5.3). Services emit them after the commit; subscribers (notifications,
+ * Socket.IO) run the side effects. `actor: null` is the system.
+ */
+export interface DomainEvents {
+  'ticket.created': { ticket: TicketRef; actor: Actor | null };
+  'ticket.updated': {
+    ticket: TicketRef;
+    actor: Actor | null;
+    previous: { teamId: string | null; assigneeId: string | null };
+  };
+  'message.created': { ticket: TicketRef; message: Message; actor: Actor };
+  'message.updated': { ticket: TicketRef; message: Message };
+  'ticket.read': { ticket: TicketRef; receipt: ReadReceipt };
+  'presence.changed': { userId: string; presence: PresenceStatus };
+  'notification.created': { userId: string; notification: Notification };
+}
+
+export type DomainEventName = keyof DomainEvents;
+type Handler<K extends DomainEventName> = (payload: DomainEvents[K]) => unknown;
+
+/**
+ * Small typed event bus. `emit` waits for every handler and never throws: a failing side effect
+ * (a socket, a notification) is logged and does not undo the request that caused it.
+ */
+export class EventBus {
+  private readonly handlers = new Map<DomainEventName, Set<Handler<DomainEventName>>>();
+
+  constructor(private readonly logger?: Logger) {}
+
+  on<K extends DomainEventName>(event: K, handler: Handler<K>): () => void {
+    const set = this.handlers.get(event) ?? new Set();
+    set.add(handler as Handler<DomainEventName>);
+    this.handlers.set(event, set);
+    return () => set.delete(handler as Handler<DomainEventName>);
+  }
+
+  async emit<K extends DomainEventName>(event: K, payload: DomainEvents[K]): Promise<void> {
+    const set = this.handlers.get(event);
+    if (!set) return;
+    await Promise.all(
+      [...set].map(async (handler) => {
+        try {
+          await handler(payload);
+        } catch (error) {
+          this.logger?.error({ err: error, event }, 'Domain event handler failed');
+        }
+      }),
+    );
+  }
+}

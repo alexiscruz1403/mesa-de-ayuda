@@ -17,6 +17,7 @@ export function usersRoutes(service: UsersService, authenticate: RequestHandler)
   router.use('/users', authenticate, staffOnly);
 
   // Before /users/:id so "me" is not taken as an id.
+  router.get('/users/me', c.me);
   router.patch(
     '/users/me/presence',
     authorize('presence:update'),

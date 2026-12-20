@@ -27,7 +27,10 @@ import {
   NotFoundError,
 } from '../../lib/errors';
 import { toPage } from '../../lib/pagination';
+import type { EventBus } from '../../lib/event-bus';
 import { type EventInput, activity } from '../activity/activity.repository';
+import { messages, toMessageDto } from '../messages/messages.repository';
+import { toTicketRef } from './ticket-access';
 import { scopeWhere } from './tickets.policy';
 import {
   type DetailRow,
@@ -57,7 +60,10 @@ const isReopen = (from: TicketStatus, to: TicketStatus) => from === 'resolved' &
 export class TicketsService {
   private readonly repo: TicketsRepository;
 
-  constructor(private readonly db: Db) {
+  constructor(
+    private readonly db: Db,
+    private readonly bus: EventBus,
+  ) {
     this.repo = new TicketsRepository(db);
   }
 
@@ -91,15 +97,30 @@ export class TicketsService {
     return activity.list(this.db, ticket.id);
   }
 
-  /** Events (and, from stage 3, messages). Customers only see their side of the story. */
+  /**
+   * Messages and events in one list (RF-44). Customers only see their side of the story: no
+   * internal notes and no internal events.
+   */
   async timeline(actor: Actor, number: number): Promise<TimelineItem[]> {
     const ticket = await this.findAccessible(actor, number);
-    const events = await activity.list(
-      this.db,
-      ticket.id,
-      actor.kind === 'customer' ? customerVisibleEventTypes : undefined,
+    const [events, rows] = await Promise.all([
+      activity.list(
+        this.db,
+        ticket.id,
+        actor.kind === 'customer' ? customerVisibleEventTypes : undefined,
+      ),
+      messages.listForTicket(this.db, ticket.id, actor),
+    ]);
+    const items: TimelineItem[] = [
+      ...rows.map((row) => ({ ...toMessageDto(row), kind: 'message' as const })),
+      ...events.map((event) => ({ ...event, kind: 'event' as const })),
+    ];
+    // Oldest first; on the same millisecond the message goes before the event it caused.
+    return items.sort(
+      (a, b) =>
+        a.createdAt.localeCompare(b.createdAt) ||
+        (a.kind === b.kind ? 0 : a.kind === 'message' ? -1 : 1),
     );
-    return events.map((event) => ({ ...event, kind: 'event' as const }));
   }
 
   // ─── Create ─────────────────────────────────────────────────────────────────
@@ -383,6 +404,7 @@ export class TicketsService {
       ]);
       return this.repo.findById(tx, created.id);
     });
+    await this.bus.emit('ticket.created', { ticket: toTicketRef(ticket), actor });
     return toDetailDto(ticket);
   }
 
@@ -401,6 +423,11 @@ export class TicketsService {
       });
       await activity.record(tx, ticket.id, actor, events);
       return this.repo.findById(tx, ticket.id);
+    });
+    await this.bus.emit('ticket.updated', {
+      ticket: toTicketRef(updated),
+      actor,
+      previous: { teamId: ticket.teamId, assigneeId: ticket.assigneeId },
     });
     return toDetailDto(updated);
   }
