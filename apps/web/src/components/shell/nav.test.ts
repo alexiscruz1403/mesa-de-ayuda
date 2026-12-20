@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest';
+import { isActive, navForRole } from './nav';
+
+describe('navForRole', () => {
+  it('shows every group to the admin', () => {
+    expect(navForRole('admin').map((g) => g.id)).toEqual(['daily', 'admin', 'portal']);
+  });
+
+  it('hides administration from agents', () => {
+    expect(navForRole('agent').map((g) => g.id)).toEqual(['daily', 'portal']);
+  });
+
+  it('shows nothing of the console to customers', () => {
+    expect(navForRole('customer')).toEqual([]);
+  });
+});
+
+describe('isActive', () => {
+  it('matches the item and its children only', () => {
+    expect(isActive('/app/inbox', '/app/inbox')).toBe(true);
+    expect(isActive('/app/inbox/views', '/app/inbox')).toBe(true);
+    expect(isActive('/app/inboxes', '/app/inbox')).toBe(false);
+  });
+});

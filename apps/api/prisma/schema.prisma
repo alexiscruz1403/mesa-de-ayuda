@@ -1,0 +1,96 @@
+// Domain tables are added stage by stage (SPEC §8), each with its own migration.
+// Tables and columns in snake_case via @@map / @map; models in PascalCase.
+// SQL-only pieces (extensions, partial and GIN indexes) live in the migrations.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Enums (SPEC §4.2) ─────────────────────────────────────────────────────────
+
+enum StaffRole {
+  admin
+  supervisor
+  agent
+
+  @@map("staff_role")
+}
+
+enum PresenceStatus {
+  online
+  away
+  offline
+
+  @@map("presence_status")
+}
+
+enum TicketStatus {
+  new
+  open
+  pending
+  on_hold
+  resolved
+  closed
+
+  @@map("ticket_status")
+}
+
+enum TicketPriority {
+  low
+  medium
+  high
+  urgent
+
+  @@map("ticket_priority")
+}
+
+enum TicketChannel {
+  portal
+  email
+  phone
+  chat
+  internal
+
+  @@map("ticket_channel")
+}
+
+enum AuthorType {
+  user
+  customer
+  system
+
+  @@map("author_type")
+}
+
+enum AssignStrategy {
+  round_robin
+  least_loaded
+  manual
+
+  @@map("assign_strategy")
+}
+
+enum SlaState {
+  ok
+  warning
+  breached
+  met
+
+  @@map("sla_state")
+}
+
+// ─── General settings (SPEC §4.3) ──────────────────────────────────────────────
+
+/// Key/value company configuration: company_name, auto_close_days, reopen_window_days…
+model Setting {
+  key   String @id @db.VarChar(100)
+  value Json
+
+  @@map("settings")
+}
