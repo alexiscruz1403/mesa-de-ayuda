@@ -32,3 +32,19 @@ describe('parseEnv', () => {
     expect(() => parseEnv({ DATABASE_URL, R2_PREFIX: prefix })).toThrow(/R2_PREFIX/);
   });
 });
+
+describe('APP_URL', () => {
+  it('defaults to the first web origin without a trailing slash', () => {
+    const env = parseEnv({
+      DATABASE_URL,
+      WEB_ORIGIN: 'https://a.example/ , http://localhost:3002',
+    });
+    expect(env.APP_URL).toBe('https://a.example');
+  });
+
+  it('uses the explicit value when set', () => {
+    expect(parseEnv({ DATABASE_URL, APP_URL: 'https://b.example/' }).APP_URL).toBe(
+      'https://b.example',
+    );
+  });
+});

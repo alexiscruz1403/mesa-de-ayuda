@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, CircleUser, Menu, Plus, Search, X } from 'lucide-react';
+import { Bell, Menu, Plus, Search, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
@@ -8,14 +8,15 @@ import { Logo } from '@/components/logo';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
+import { useSession } from '@/lib/auth/auth-provider';
+import { RequireSession } from '@/lib/auth/require-session';
 import { cn } from '@/lib/utils';
-import { isActive, navForRole } from './nav';
-
-// Stage 1 replaces this with the signed-in user's role.
-const groups = navForRole('admin');
+import { AccountMenu } from './account-menu';
+import { type NavGroup, isActive, navForRole } from './nav';
+import { ShellSkeleton } from './shell-skeleton';
 
 /** 64 px icon rail, visible from 920 px up. */
-function Rail({ pathname }: { pathname: string }) {
+function Rail({ pathname, groups }: { pathname: string; groups: NavGroup[] }) {
   return (
     <nav
       aria-label="Navegación principal"
@@ -61,10 +62,12 @@ function Drawer({
   open,
   onClose,
   pathname,
+  groups,
 }: {
   open: boolean;
   onClose: () => void;
   pathname: string;
+  groups: NavGroup[];
 }) {
   useEffect(() => {
     if (!open) return;
@@ -167,9 +170,7 @@ function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
           </Link>
         </Button>
         <ThemeToggle />
-        <Button variant="ghost" size="icon" aria-label="Tu cuenta" disabled>
-          <CircleUser />
-        </Button>
+        <AccountMenu />
       </div>
     </header>
   );
@@ -177,14 +178,21 @@ function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
 
 export function ConsoleShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const { user } = useSession();
   const [menuOpen, setMenuOpen] = useState(false);
+  const groups = user ? navForRole(user.role) : [];
   return (
     <div className="min-h-dvh nav:pl-[var(--nav-w)]">
-      <Rail pathname={pathname} />
-      <Drawer open={menuOpen} onClose={() => setMenuOpen(false)} pathname={pathname} />
+      <Rail pathname={pathname} groups={groups} />
+      <Drawer
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        pathname={pathname}
+        groups={groups}
+      />
       <Header onOpenMenu={() => setMenuOpen(true)} />
       <main id="contenido" className="p-[var(--pad)]">
-        {children}
+        <RequireSession fallback={<ShellSkeleton />}>{children}</RequireSession>
       </main>
     </div>
   );

@@ -10,6 +10,14 @@ describe('navForRole', () => {
     expect(navForRole('agent').map((g) => g.id)).toEqual(['daily', 'portal']);
   });
 
+  it('keeps the general settings for admins only', () => {
+    const labels = (role: 'admin' | 'supervisor') =>
+      navForRole(role).flatMap((g) => g.items.map((i) => i.label));
+    expect(labels('admin')).toContain('Configuración');
+    expect(labels('supervisor')).not.toContain('Configuración');
+    expect(labels('supervisor')).toContain('Usuarios');
+  });
+
   it('shows nothing of the console to customers', () => {
     expect(navForRole('customer')).toEqual([]);
   });

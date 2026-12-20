@@ -20,14 +20,14 @@ export class BadRequestError extends AppError {
 }
 
 export class UnauthorizedError extends AppError {
-  constructor(message = 'Tenés que iniciar sesión') {
-    super(401, 'UNAUTHORIZED', message);
+  constructor(message = 'Tenés que iniciar sesión', code = 'UNAUTHORIZED') {
+    super(401, code, message);
   }
 }
 
 export class ForbiddenError extends AppError {
-  constructor(message = 'No tenés acceso a este recurso') {
-    super(403, 'FORBIDDEN', message);
+  constructor(message = 'No tenés acceso a este recurso', code = 'FORBIDDEN') {
+    super(403, code, message);
   }
 }
 

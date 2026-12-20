@@ -13,11 +13,11 @@ and boletería: everything in Docker, deployed by GitHub Actions over SSH.
 
 ## Files on the VPS (outside git, mode 600)
 
-| File                          | Content                                                                                                                                  |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `~/portfolio/secrets.env`     | Shared: `ACME_EMAIL`, R2 credentials for backups (`BACKUP_BUCKET`, `AWS_*`)                                                              |
-| `~/portfolio/infra/.env`      | Shared: `PORTFOLIO_DIR`, `POSTGRES_PASSWORD`                                                                                             |
-| `~/portfolio/soporte/api.env` | Created by `setup-vps.sh`: JWT secrets, `WEB_ORIGIN`, `R2_*`, `RESEND_API_KEY`, `MAIL_FROM`; `DATABASE_URL` is added by the first deploy |
+| File                          | Content                                                                                                                                                                                                                      |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `~/portfolio/secrets.env`     | Shared: `ACME_EMAIL`, R2 credentials for backups (`BACKUP_BUCKET`, `AWS_*`)                                                                                                                                                  |
+| `~/portfolio/infra/.env`      | Shared: `PORTFOLIO_DIR`, `POSTGRES_PASSWORD`                                                                                                                                                                                 |
+| `~/portfolio/soporte/api.env` | Created by `setup-vps.sh`: JWT secrets, `WEB_ORIGIN`, `R2_*`, `RESEND_API_KEY`, `MAIL_FROM`; `DATABASE_URL` is added by the first deploy. `APP_URL` (base of email links) is optional: it defaults to the first `WEB_ORIGIN` |
 
 ## First deploy (manual, over SSH as `deploy`)
 

@@ -19,6 +19,8 @@ const envSchema = z.object({
   ACCESS_TOKEN_TTL: z.string().default('15m'),
   REFRESH_TOKEN_TTL: z.string().default('7d'),
   WEB_ORIGIN: z.string().default('http://localhost:3002'),
+  /** Base of the links sent by email. Defaults to the first origin of WEB_ORIGIN. */
+  APP_URL: optional(z.url()),
   // Cloudflare R2 (SPEC §5.1.1). Optional in development and CI.
   R2_ACCOUNT_ID: optional(z.string()),
   R2_ENDPOINT: optional(z.url()),
@@ -58,6 +60,7 @@ const envWithDefaults = envSchema.transform((env, ctx) => {
     ...env,
     JWT_ACCESS_SECRET: env.JWT_ACCESS_SECRET ?? `${DEV_SECRET}-access`,
     JWT_REFRESH_SECRET: env.JWT_REFRESH_SECRET ?? `${DEV_SECRET}-refresh`,
+    APP_URL: (env.APP_URL ?? env.WEB_ORIGIN.split(',')[0]!.trim()).replace(/\/+$/, ''),
     LOG_LEVEL: env.LOG_LEVEL ?? (env.NODE_ENV === 'test' ? 'silent' : 'info'),
   };
 });

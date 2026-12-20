@@ -309,3 +309,63 @@
     animation-iteration-count: 1 !important;
   }
 }
+
+/* Modals (DESIGN §6.6) and menus (§6.5): enter with --ease-out, leave faster. */
+.dialog-overlay[data-state='open'] {
+  animation: fade-in 200ms var(--ease-out);
+}
+.dialog-overlay[data-state='closed'] {
+  animation: fade-out 150ms var(--ease-out);
+}
+.dialog-content[data-state='open'] {
+  animation: dialog-in 200ms var(--ease-out);
+}
+.dialog-content[data-state='closed'] {
+  animation: dialog-out 150ms var(--ease-out);
+}
+.menu-content {
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+}
+.menu-content[data-state='open'] {
+  animation: menu-in 150ms var(--ease-out);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -48%) scale(0.97);
+  }
+}
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    transform: translate(-50%, -49%) scale(0.98);
+  }
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+/* Access screen: example notifications enter in cascade (DESIGN §5.3). */
+.auth-note {
+  animation: auth-note-in 520ms var(--ease-out) both;
+}
+@keyframes auth-note-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+}

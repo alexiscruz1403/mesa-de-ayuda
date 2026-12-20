@@ -17,6 +17,7 @@
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @helpdesk/api db:migrate",
     "db:reset": "pnpm --filter @helpdesk/api db:reset",
+    "db:seed": "pnpm --filter @helpdesk/api db:seed",
     "prepare": "husky"
   },
   "devDependencies": {

@@ -6,6 +6,7 @@ import { type ReactNode, useState } from 'react';
 import { Toaster } from 'sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ApiRequestError } from '@/lib/api-client';
+import { AuthProvider } from '@/lib/auth/auth-provider';
 
 export function Providers({ children }: { children: ReactNode }) {
   const [client] = useState(
@@ -31,7 +32,9 @@ export function Providers({ children }: { children: ReactNode }) {
       disableTransitionOnChange
     >
       <QueryClientProvider client={client}>
-        <TooltipProvider>{children}</TooltipProvider>
+        <AuthProvider>
+          <TooltipProvider>{children}</TooltipProvider>
+        </AuthProvider>
         <Toaster position="bottom-right" visibleToasts={3} closeButton />
       </QueryClientProvider>
     </ThemeProvider>

@@ -1,14 +1,114 @@
+import type { Role, StaffRole } from '@helpdesk/shared';
 import pino from 'pino';
+import request from 'supertest';
 import { createApp, type AppDeps } from '../src/app';
+import { parseEnv } from '../src/config/env';
+import { createPrisma, type Db } from '../src/db/prisma';
+import { MemoryMailer } from '../src/lib/mailer';
+import { hashPassword } from '../src/lib/password';
 
-/** App with silent logs and a healthy database unless overridden. */
+const env = parseEnv(process.env);
+
+/** One client for the whole test file, against helpdesk_test (see setup-env.ts). */
+export const db: Db = createPrisma(env.DATABASE_URL);
+
+export const PASSWORD = 'Demo1234!';
+
+/** App with silent logs, the test database and an in-memory mailer unless overridden. */
 export function testApp(overrides: Partial<AppDeps> = {}) {
-  return createApp({
-    env: { WEB_ORIGIN: 'http://localhost:3002' },
+  const mailer = (overrides.mailer as MemoryMailer | undefined) ?? new MemoryMailer();
+  const app = createApp({
+    env: {
+      NODE_ENV: 'test',
+      WEB_ORIGIN: 'http://localhost:3002',
+      APP_URL: 'http://localhost:3002',
+      JWT_ACCESS_SECRET: env.JWT_ACCESS_SECRET,
+      ACCESS_TOKEN_TTL: '15m',
+      REFRESH_TOKEN_TTL: '7d',
+    },
     logger: pino({ level: 'silent' }),
+    db,
+    mailer,
     checkDb: async () => true,
     storage: null,
     version: '0.0.0-test',
     ...overrides,
   });
+  return Object.assign(app, { mailer });
+}
+
+/** Empties every table of the stage (the files run one after another, see vitest.config). */
+export async function resetDb(): Promise<void> {
+  await db.$executeRawUnsafe(
+    'TRUNCATE refresh_tokens, password_reset_tokens, team_members, teams, departments, customers, companies, users, settings CASCADE',
+  );
+}
+
+let counter = 0;
+const unique = (prefix: string) =>
+  `${prefix}-${Date.now().toString(36)}-${++counter}@test.helpdesk`;
+
+/** Hashing is slow on purpose: hash the shared password once. */
+let passwordHash: Promise<string> | undefined;
+const sharedHash = () => (passwordHash ??= hashPassword(PASSWORD));
+
+export async function createStaff(
+  role: StaffRole,
+  overrides: { email?: string; fullName?: string; isActive?: boolean } = {},
+) {
+  return db.user.create({
+    data: {
+      email: overrides.email ?? unique(role),
+      fullName: overrides.fullName ?? `Test ${role}`,
+      role,
+      isActive: overrides.isActive ?? true,
+      passwordHash: await sharedHash(),
+    },
+  });
+}
+
+export async function createCustomer(
+  overrides: { email?: string; fullName?: string; withPassword?: boolean } = {},
+) {
+  return db.customer.create({
+    data: {
+      email: overrides.email ?? unique('customer'),
+      fullName: overrides.fullName ?? 'Test Customer',
+      passwordHash: overrides.withPassword === false ? null : await sharedHash(),
+    },
+  });
+}
+
+/** Signs in and returns the access token plus the Set-Cookie headers. */
+export async function login(
+  app: ReturnType<typeof testApp>,
+  email: string,
+  type: 'staff' | 'customer',
+) {
+  const res = await request(app)
+    .post('/api/v1/auth/login')
+    .send({ email, password: PASSWORD, type })
+    .expect(200);
+  return {
+    token: res.body.accessToken as string,
+    cookies: res.headers['set-cookie'] as unknown as string[],
+  };
+}
+
+/** Creates a principal of the role and returns its id and a bearer header. */
+export async function signedIn(app: ReturnType<typeof testApp>, role: Role) {
+  if (role === 'customer') {
+    const customer = await createCustomer();
+    const { token } = await login(app, customer.email, 'customer');
+    return { id: customer.id, auth: `Bearer ${token}` };
+  }
+  const user = await createStaff(role);
+  const { token } = await login(app, user.email, 'staff');
+  return { id: user.id, auth: `Bearer ${token}` };
+}
+
+/** Value of a cookie from a Set-Cookie list ("" when it was cleared). */
+export function cookieValue(cookies: string[] | undefined, name: string): string | undefined {
+  const line = cookies?.find((c) => c.startsWith(`${name}=`));
+  return line ? decodeURIComponent(line.slice(name.length + 1).split(';')[0]!) : undefined;
 }

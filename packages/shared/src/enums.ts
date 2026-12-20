@@ -31,3 +31,4 @@ export type SlaState = z.infer<typeof slaStateSchema>;
 /** Every role that can sign in, staff plus the portal customer. */
 export const roles = [...staffRoles, 'customer'] as const;
 export type Role = (typeof roles)[number];
+export const roleSchema = z.enum(roles);
