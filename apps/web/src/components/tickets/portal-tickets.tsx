@@ -117,8 +117,10 @@ export function PortalTicketList() {
                       </p>
                       <p className="mt-1 flex flex-wrap items-center gap-2 text-[12.5px] text-ink-3">
                         <StatusBadge status={ticket.status} />
-                        {ticket.category ? <span>{ticket.category.name}</span> : null}
-                        <span>· actualizado {formatRelative(ticket.updatedAt)}</span>
+                        <span>
+                          {ticket.category ? `${ticket.category.name} · ` : ''}actualizado{' '}
+                          {formatRelative(ticket.updatedAt)}
+                        </span>
                       </p>
                     </div>
                     <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-3" />
@@ -196,8 +198,10 @@ function PortalLoaded({ ticket }: { ticket: TicketDetail }) {
         </h1>
         <p className="mt-2 flex flex-wrap items-center gap-2.5 text-[12.5px] text-ink-3">
           <StatusBadge status={ticket.status} />
-          {ticket.category ? <span>{ticket.category.name}</span> : null}
-          <span>· creado {formatDateTime(ticket.createdAt)}</span>
+          <span>
+            {ticket.category ? `${ticket.category.name} · ` : ''}creado{' '}
+            {formatDateTime(ticket.createdAt)}
+          </span>
         </p>
       </header>
 
