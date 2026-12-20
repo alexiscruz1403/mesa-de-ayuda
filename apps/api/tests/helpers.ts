@@ -40,7 +40,7 @@ export function testApp(overrides: Partial<AppDeps> = {}) {
 /** Empties every table of the stage (the files run one after another, see vitest.config). */
 export async function resetDb(): Promise<void> {
   await db.$executeRawUnsafe(
-    'TRUNCATE ticket_events, ticket_tags, tickets, tags, categories, refresh_tokens, password_reset_tokens, team_members, teams, departments, customers, companies, users, settings CASCADE',
+    'TRUNCATE notifications, ticket_reads, attachments, messages, ticket_events, ticket_tags, tickets, tags, categories, refresh_tokens, password_reset_tokens, team_members, teams, departments, customers, companies, users, settings CASCADE',
   );
 }
 
