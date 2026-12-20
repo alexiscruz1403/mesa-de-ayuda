@@ -1230,12 +1230,12 @@ Estimaciones para una persona trabajando a tiempo parcial. **MVP = Etapas 0 a 5.
 - **Entregable:** se puede entrar con cada rol y ver menús distintos.
 
 ### Etapa 2: Tickets e historial (MVP) · ~1,5 semanas
-- [ ] Crear ticket (portal y consola), número correlativo.
-- [ ] Bandeja con filtros, orden y paginación por cursor; vistas rápidas.
-- [ ] Detalle con panel de propiedades; cambio de estado, prioridad, equipo y asignado manual.
-- [ ] Categorías y etiquetas.
-- [ ] `ticket_events` en cada cambio + línea de tiempo.
-- [ ] Scope por rol (tests de que un cliente o agente no ve tickets ajenos).
+- [x] Crear ticket (portal y consola), número correlativo.
+- [x] Bandeja con filtros, orden y paginación por cursor; vistas rápidas.
+- [x] Detalle con panel de propiedades; cambio de estado, prioridad, equipo y asignado manual.
+- [x] Categorías y etiquetas.
+- [x] `ticket_events` en cada cambio + línea de tiempo.
+- [x] Scope por rol (tests de que un cliente o agente no ve tickets ajenos).
 - **Entregable:** ciclo completo de un ticket sin tiempo real.
 
 ### Etapa 3: Conversaciones en tiempo real y adjuntos (MVP) · ~2 semanas

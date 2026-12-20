@@ -1,0 +1,266 @@
+'use client';
+
+import type { Page, TicketDetail, TicketStatus, TicketSummary } from '@helpdesk/shared';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { ArrowLeft, Check, ChevronRight, MessagesSquare, Plus, RotateCcw } from 'lucide-react';
+import Link from 'next/link';
+import { useState } from 'react';
+import { EmptyState } from '@/components/empty-state';
+import { PageHeader } from '@/components/page-header';
+import { QueryError, RowsSkeleton } from '@/components/query-state';
+import { Button } from '@/components/ui/button';
+import { ApiRequestError, apiFetch } from '@/lib/api-client';
+import { formatDateTime, formatRelative } from '@/lib/labels';
+import { qs } from '@/lib/query-string';
+import { queryKeys } from '@/lib/query-keys';
+import { cn } from '@/lib/utils';
+import { ActivityTimeline } from './activity-timeline';
+import { StatusBadge } from './indicators';
+import { TicketNotFound } from './ticket-not-found';
+import { ticketApi, useTicket, useTicketMutation, useTimeline } from './use-ticket';
+
+type Filter = 'active' | 'done';
+const doneStatuses: TicketStatus[] = ['resolved', 'closed'];
+const activeStatuses: TicketStatus[] = ['new', 'open', 'pending', 'on_hold'];
+
+function NewTicketButton() {
+  return (
+    <Button asChild>
+      <Link href="/portal/tickets/new">
+        <Plus aria-hidden />
+        Nuevo ticket
+      </Link>
+    </Button>
+  );
+}
+
+/** RF-16: the customer's own tickets, mobile first (cards instead of a table). */
+export function PortalTicketList() {
+  const [filter, setFilter] = useState<Filter>('active');
+  const query = {
+    status: (filter === 'active' ? activeStatuses : doneStatuses).join(','),
+    sort: '-updatedAt',
+  };
+  const tickets = useInfiniteQuery({
+    queryKey: queryKeys.tickets({ portal: true, ...query }),
+    queryFn: ({ pageParam }) =>
+      apiFetch<Page<TicketSummary>>(`/tickets${qs({ ...query, limit: 20, cursor: pageParam })}`),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+  const rows = tickets.data?.pages.flatMap((p) => p.data) ?? [];
+
+  return (
+    <>
+      <PageHeader title="Mis tickets" actions={<NewTicketButton />} />
+      <div
+        role="tablist"
+        aria-label="Filtrar tickets"
+        className="mb-3 inline-flex rounded-md bg-hover p-0.5"
+      >
+        {(
+          [
+            ['active', 'En curso'],
+            ['done', 'Resueltos'],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={filter === value}
+            onClick={() => setFilter(value)}
+            className={cn(
+              'h-[30px] rounded-[5px] px-3 text-[13px] font-medium text-ink-2',
+              filter === value && 'bg-surface text-ink shadow-ring',
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <section className="rounded-lg bg-surface shadow-ring">
+        {tickets.isPending ? (
+          <RowsSkeleton rows={4} />
+        ) : tickets.isError ? (
+          <QueryError error={tickets.error} onRetry={() => void tickets.refetch()} />
+        ) : rows.length === 0 ? (
+          filter === 'active' ? (
+            <EmptyState
+              icon={MessagesSquare}
+              title="No tenés tickets en curso"
+              description="Cuando nos escribas una consulta, vas a ver acá su estado y las respuestas del equipo."
+              action={<NewTicketButton />}
+            />
+          ) : (
+            <EmptyState
+              icon={Check}
+              title="Todavía no hay tickets resueltos"
+              description="Los tickets que resolvamos van a quedar acá para que los consultes."
+            />
+          )
+        ) : (
+          <>
+            <ul className="divide-y divide-line">
+              {rows.map((ticket) => (
+                <li key={ticket.id}>
+                  <Link
+                    href={`/portal/tickets/${ticket.number}`}
+                    className="flex items-center gap-3 px-4 py-3 hover:bg-hover focus-visible:bg-hover"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[14px] font-medium">
+                        <span className="font-mono text-[12.5px] font-normal text-ink-3">
+                          #{ticket.number}
+                        </span>{' '}
+                        {ticket.subject}
+                      </p>
+                      <p className="mt-1 flex flex-wrap items-center gap-2 text-[12.5px] text-ink-3">
+                        <StatusBadge status={ticket.status} />
+                        <span>
+                          {ticket.category ? `${ticket.category.name} · ` : ''}actualizado{' '}
+                          {formatRelative(ticket.updatedAt)}
+                        </span>
+                      </p>
+                    </div>
+                    <ChevronRight aria-hidden className="size-4 shrink-0 text-ink-3" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            {tickets.hasNextPage ? (
+              <div className="flex justify-center border-t border-line p-3">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  loading={tickets.isFetchingNextPage}
+                  onClick={() => void tickets.fetchNextPage()}
+                >
+                  {tickets.isFetchingNextPage ? 'Cargando…' : 'Cargar más'}
+                </Button>
+              </div>
+            ) : null}
+          </>
+        )}
+      </section>
+    </>
+  );
+}
+
+/** The customer's view of one ticket: no internal data (team, assignee, tags, internal events). */
+export function PortalTicketDetail({ number }: { number: number }) {
+  const ticket = useTicket(number);
+  if (ticket.isPending) {
+    return (
+      <div className="rounded-lg bg-surface shadow-ring">
+        <RowsSkeleton rows={5} />
+      </div>
+    );
+  }
+  if (ticket.isError) {
+    if (ticket.error instanceof ApiRequestError && ticket.error.status === 404) {
+      return <TicketNotFound backHref="/portal/tickets" backLabel="Volver a mis tickets" />;
+    }
+    return (
+      <div className="rounded-lg bg-surface shadow-ring">
+        <QueryError error={ticket.error} onRetry={() => void ticket.refetch()} />
+      </div>
+    );
+  }
+  return <PortalLoaded ticket={ticket.data} />;
+}
+
+function PortalLoaded({ ticket }: { ticket: TicketDetail }) {
+  const timeline = useTimeline(ticket.number);
+  const status = useTicketMutation(
+    ticket.number,
+    (next: TicketStatus) => ticketApi.status(ticket.number, { status: next }),
+    (updated) =>
+      updated.status === 'resolved'
+        ? 'Marcaste el ticket como resuelto. ¡Gracias!'
+        : 'Reabriste el ticket. El equipo lo va a retomar.',
+  );
+  const active = !doneStatuses.includes(ticket.status);
+
+  return (
+    <div className="mx-auto flex max-w-[760px] flex-col gap-4">
+      <header>
+        <Link
+          href="/portal/tickets"
+          className="mb-2 inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink"
+        >
+          <ArrowLeft aria-hidden className="size-3.5" strokeWidth={1.75} />
+          Mis tickets
+        </Link>
+        <h1 className="text-[18px] font-semibold tracking-[-0.025em] text-balance">
+          <span className="font-mono font-normal text-ink-3">#{ticket.number}</span>{' '}
+          {ticket.subject}
+        </h1>
+        <p className="mt-2 flex flex-wrap items-center gap-2.5 text-[12.5px] text-ink-3">
+          <StatusBadge status={ticket.status} />
+          <span>
+            {ticket.category ? `${ticket.category.name} · ` : ''}creado{' '}
+            {formatDateTime(ticket.createdAt)}
+          </span>
+        </p>
+      </header>
+
+      <section className="rounded-lg bg-surface p-5 shadow-ring">
+        <h2 className="mb-2 text-[13px] font-semibold text-ink-2">Tu consulta</h2>
+        <p className="text-[14px] leading-relaxed whitespace-pre-wrap">{ticket.description}</p>
+      </section>
+
+      <section className="flex flex-col gap-3 rounded-lg bg-surface p-5 shadow-ring sm:flex-row sm:items-center sm:justify-between">
+        {active ? (
+          <>
+            <p className="text-[13.5px] text-ink-2">¿Ya se solucionó? Avisanos y lo cerramos.</p>
+            <Button
+              variant="secondary"
+              loading={status.isPending}
+              onClick={() => status.mutate('resolved')}
+            >
+              <Check aria-hidden />
+              {status.isPending ? 'Guardando…' : 'Marcar como resuelto'}
+            </Button>
+          </>
+        ) : ticket.status === 'resolved' ? (
+          <>
+            <p className="text-[13.5px] text-ink-2">
+              ¿El problema volvió? Podés reabrirlo durante unos días después de resuelto.
+            </p>
+            <Button
+              variant="secondary"
+              loading={status.isPending}
+              onClick={() => status.mutate('open')}
+            >
+              <RotateCcw aria-hidden />
+              {status.isPending ? 'Reabriendo…' : 'Reabrir'}
+            </Button>
+          </>
+        ) : (
+          <p className="text-[13.5px] text-ink-2">
+            Este ticket está cerrado. Si necesitás algo más,{' '}
+            <Link
+              href="/portal/tickets/new"
+              className="font-medium text-accent-text hover:underline"
+            >
+              creá un ticket nuevo
+            </Link>
+            .
+          </p>
+        )}
+      </section>
+
+      <section className="rounded-lg bg-surface px-5 pt-2 pb-4 shadow-ring">
+        <h2 className="pt-2 text-[14px] font-semibold">Actividad</h2>
+        {timeline.isPending ? (
+          <RowsSkeleton rows={3} />
+        ) : timeline.isError ? (
+          <QueryError error={timeline.error} onRetry={() => void timeline.refetch()} />
+        ) : (
+          <ActivityTimeline events={timeline.data} perspective="customer" />
+        )}
+      </section>
+    </div>
+  );
+}

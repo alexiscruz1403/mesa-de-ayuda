@@ -3,7 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { type Customer, createCustomerSchema } from '@helpdesk/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Ticket, Trash2 } from 'lucide-react';
+import { ArrowLeft, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -11,8 +11,8 @@ import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { FormError } from '@/components/auth/form-error';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { EmptyState } from '@/components/empty-state';
 import { QueryError, RowsSkeleton } from '@/components/query-state';
+import { CustomerTickets } from '@/components/tickets/customer-tickets';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { apiFetch } from '@/lib/api-client';
@@ -153,15 +153,7 @@ function CustomerCard({ customer }: { customer: Customer }) {
         </form>
       </section>
 
-      <section className="mt-4 rounded-lg bg-surface shadow-ring">
-        <h2 className="px-5 pt-4 text-[15px] font-semibold">Tickets</h2>
-        <EmptyState
-          icon={Ticket}
-          title="Todavía no hay tickets de este cliente"
-          description="Cuando abra una consulta o la registrés por teléfono, aparece acá."
-          className="py-10"
-        />
-      </section>
+      <CustomerTickets customerId={customer.id} />
 
       <ConfirmDialog
         open={confirmDelete}

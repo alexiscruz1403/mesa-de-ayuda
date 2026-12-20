@@ -40,7 +40,7 @@ export function testApp(overrides: Partial<AppDeps> = {}) {
 /** Empties every table of the stage (the files run one after another, see vitest.config). */
 export async function resetDb(): Promise<void> {
   await db.$executeRawUnsafe(
-    'TRUNCATE refresh_tokens, password_reset_tokens, team_members, teams, departments, customers, companies, users, settings CASCADE',
+    'TRUNCATE ticket_events, ticket_tags, tickets, tags, categories, refresh_tokens, password_reset_tokens, team_members, teams, departments, customers, companies, users, settings CASCADE',
   );
 }
 
@@ -111,4 +111,46 @@ export async function signedIn(app: ReturnType<typeof testApp>, role: Role) {
 export function cookieValue(cookies: string[] | undefined, name: string): string | undefined {
   const line = cookies?.find((c) => c.startsWith(`${name}=`));
   return line ? decodeURIComponent(line.slice(name.length + 1).split(';')[0]!) : undefined;
+}
+
+/** A department with one team and the given members. */
+export async function createTeam(memberIds: string[] = [], name = 'Nivel 1') {
+  const department = await db.department.create({
+    data: { name: `Soporte ${Date.now().toString(36)}-${++counter}` },
+  });
+  return db.team.create({
+    data: {
+      departmentId: department.id,
+      name,
+      members: { createMany: { data: memberIds.map((userId) => ({ userId })) } },
+    },
+  });
+}
+
+/** Inserts a ticket straight into the database (no events), for read and scope tests. */
+export async function createTicket(data: {
+  customerId: string;
+  subject?: string;
+  teamId?: string | null;
+  assigneeId?: string | null;
+  status?: 'new' | 'open' | 'pending' | 'on_hold' | 'resolved' | 'closed';
+  priority?: 'low' | 'medium' | 'high' | 'urgent';
+  resolvedAt?: Date | null;
+  createdAt?: Date;
+}) {
+  const ticket = await db.ticket.create({
+    data: {
+      subject: data.subject ?? 'No puedo iniciar sesión',
+      description: 'Desde ayer me dice que la contraseña es incorrecta.',
+      customerId: data.customerId,
+      teamId: data.teamId ?? null,
+      assigneeId: data.assigneeId ?? null,
+      status: data.status ?? 'new',
+      priority: data.priority ?? 'medium',
+      resolvedAt: data.resolvedAt ?? null,
+      createdAt: data.createdAt,
+      updatedAt: data.createdAt,
+    },
+  });
+  return { ...ticket, number: Number(ticket.number) };
 }

@@ -1,0 +1,441 @@
+import {
+  type AssignTicketInput,
+  type ChangeStatusInput,
+  type CreateStaffTicketInput,
+  type CreateTicketInput,
+  type ListTicketsQuery,
+  type Page,
+  type TicketDetail,
+  type TicketEvent,
+  type TicketStatus,
+  type TicketSummary,
+  type TimelineItem,
+  type UpdateTicketInput,
+  type ViewCounts,
+  checkStatusChange,
+  customerVisibleEventTypes,
+  ticketViews,
+} from '@helpdesk/shared';
+import type { Db } from '../../db/prisma';
+import type { Prisma } from '../../generated/prisma/client';
+import type { Actor } from '../../lib/actor';
+import {
+  AppError,
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from '../../lib/errors';
+import { toPage } from '../../lib/pagination';
+import { type EventInput, activity } from '../activity/activity.repository';
+import { scopeWhere } from './tickets.policy';
+import {
+  type DetailRow,
+  TicketsRepository,
+  afterCursor,
+  cursorOf,
+  filtersWhere,
+  toDetailDto,
+  toSummaryDto,
+  viewWhere,
+} from './tickets.repository';
+
+const ticketNotFound = () => new NotFoundError('TICKET_NOT_FOUND', 'No encontramos ese ticket');
+const invalidField = (path: string, message: string) =>
+  new BadRequestError(message, [{ path, message }]);
+
+type Ref = { id: string; name: string } | null;
+const refOf = (value: { id: string; name: string } | null): Ref =>
+  value ? { id: value.id, name: value.name } : null;
+const personOf = (value: { id: string; fullName: string } | null): Ref =>
+  value ? { id: value.id, name: value.fullName } : null;
+
+/** Statuses that leave the resolved state without closing it count as a reopen. */
+const isReopen = (from: TicketStatus, to: TicketStatus) => from === 'resolved' && to !== 'closed';
+
+/** Tickets and their activity history (RF-08 to RF-16, RF-30, RF-43, RF-44). */
+export class TicketsService {
+  private readonly repo: TicketsRepository;
+
+  constructor(private readonly db: Db) {
+    this.repo = new TicketsRepository(db);
+  }
+
+  // ─── Reads ──────────────────────────────────────────────────────────────────
+
+  async list(actor: Actor, query: ListTicketsQuery): Promise<Page<TicketSummary>> {
+    const scope = await this.scope(actor);
+    const where = {
+      AND: [scope, ...filtersWhere(query, actor), afterCursor(query.sort, query.cursor)],
+    };
+    const rows = await this.repo.list(where, query.sort, query.limit);
+    const page = toPage(rows, query.limit, (row) => cursorOf(query.sort, row));
+    return { data: page.data.map(toSummaryDto), nextCursor: page.nextCursor };
+  }
+
+  async get(actor: Actor, number: number): Promise<TicketDetail> {
+    return toDetailDto(await this.findAccessible(actor, number));
+  }
+
+  async viewCounts(actor: Actor): Promise<ViewCounts> {
+    const scope = await this.scope(actor);
+    const counts = await Promise.all(
+      ticketViews.map((view) => this.repo.count({ AND: [scope, viewWhere(view, actor)] })),
+    );
+    return Object.fromEntries(ticketViews.map((view, i) => [view, counts[i]])) as ViewCounts;
+  }
+
+  /** Full history, staff only (route guarded). */
+  async activity(actor: Actor, number: number): Promise<TicketEvent[]> {
+    const ticket = await this.findAccessible(actor, number);
+    return activity.list(this.db, ticket.id);
+  }
+
+  /** Events (and, from stage 3, messages). Customers only see their side of the story. */
+  async timeline(actor: Actor, number: number): Promise<TimelineItem[]> {
+    const ticket = await this.findAccessible(actor, number);
+    const events = await activity.list(
+      this.db,
+      ticket.id,
+      actor.kind === 'customer' ? customerVisibleEventTypes : undefined,
+    );
+    return events.map((event) => ({ ...event, kind: 'event' as const }));
+  }
+
+  // ─── Create ─────────────────────────────────────────────────────────────────
+
+  /** A customer from the portal (RF-08). */
+  async createAsCustomer(actor: Actor, input: CreateTicketInput): Promise<TicketDetail> {
+    const category = await this.resolveCategory(input.categoryId, true);
+    return this.insert(actor, {
+      data: {
+        subject: input.subject,
+        description: input.description,
+        channel: 'portal',
+        customerId: actor.id,
+        categoryId: category?.id ?? null,
+        departmentId: category?.defaultDepartmentId ?? null,
+      },
+      tagIds: [],
+    });
+  }
+
+  /** Staff on behalf of a customer (RF-09). */
+  async createAsStaff(actor: Actor, input: CreateStaffTicketInput): Promise<TicketDetail> {
+    if (!(await this.repo.findCustomer(input.customerId))) {
+      throw invalidField('customerId', 'Elegí un cliente de la lista');
+    }
+    const category = await this.resolveCategory(input.categoryId, false);
+    const team = input.teamId ? await this.repo.findTeam(input.teamId) : null;
+    if (input.teamId && !team) throw invalidField('teamId', 'Elegí un equipo de la lista');
+
+    if (actor.role === 'agent') {
+      // Agents keep the tickets they create inside their own scope.
+      const mine = await this.repo.teamIdsOf(actor.id);
+      if (!team || !mine.includes(team.id)) {
+        throw invalidField('teamId', 'Elegí uno de tus equipos');
+      }
+      if (input.assigneeId && input.assigneeId !== actor.id) {
+        throw invalidField('assigneeId', 'Solo podés asignarte el ticket a vos');
+      }
+    }
+    const assignee = input.assigneeId
+      ? await this.resolveAssignee(input.assigneeId, team?.id)
+      : null;
+
+    const tags = input.tagIds.length ? await this.repo.findTags(input.tagIds) : [];
+    if (tags.length !== new Set(input.tagIds).size) {
+      throw invalidField('tagIds', 'Alguna etiqueta ya no existe');
+    }
+
+    return this.insert(actor, {
+      data: {
+        subject: input.subject,
+        description: input.description,
+        channel: input.channel,
+        priority: input.priority,
+        status: assignee ? 'open' : 'new',
+        customerId: input.customerId,
+        createdByUserId: actor.id,
+        categoryId: category?.id ?? null,
+        departmentId: team?.departmentId ?? category?.defaultDepartmentId ?? null,
+        teamId: team?.id ?? null,
+        assigneeId: assignee?.id ?? null,
+      },
+      tagIds: tags.map((tag) => tag.id),
+      events: [
+        ...(team ? [{ type: 'team_changed' as const, data: { from: null, to: refOf(team) } }] : []),
+        ...(assignee
+          ? [{ type: 'assigned' as const, data: { from: null, to: personOf(assignee) } }]
+          : []),
+        ...tags.map((tag) => ({
+          type: 'tag_added' as const,
+          data: { tag: { id: tag.id, name: tag.name, color: tag.color } },
+        })),
+      ],
+    });
+  }
+
+  // ─── Updates ────────────────────────────────────────────────────────────────
+
+  /** Subject, priority, category and department (RF-13). One event per changed field. */
+  async update(actor: Actor, number: number, input: UpdateTicketInput): Promise<TicketDetail> {
+    const ticket = await this.findAccessible(actor, number);
+    const data: Prisma.TicketUncheckedUpdateInput = {};
+    const events: EventInput[] = [];
+
+    if (input.subject !== undefined && input.subject !== ticket.subject) {
+      data.subject = input.subject;
+      events.push({ type: 'subject_changed', data: { from: ticket.subject, to: input.subject } });
+    }
+    if (input.priority !== undefined && input.priority !== ticket.priority) {
+      data.priority = input.priority;
+      events.push({
+        type: 'priority_changed',
+        data: { from: ticket.priority, to: input.priority },
+      });
+    }
+    if (input.categoryId !== undefined && input.categoryId !== ticket.categoryId) {
+      const category = await this.resolveCategory(input.categoryId, false);
+      data.categoryId = category?.id ?? null;
+      events.push({
+        type: 'category_changed',
+        data: { from: refOf(ticket.category), to: refOf(category) },
+      });
+    }
+    if (input.departmentId !== undefined && input.departmentId !== ticket.departmentId) {
+      const department = input.departmentId
+        ? await this.repo.findDepartment(input.departmentId)
+        : null;
+      if (input.departmentId && !department) {
+        throw invalidField('departmentId', 'Elegí un departamento de la lista');
+      }
+      data.departmentId = department?.id ?? null;
+      events.push({
+        type: 'department_changed',
+        data: { from: refOf(ticket.department), to: refOf(department) },
+      });
+    }
+    return this.apply(actor, ticket, data, events);
+  }
+
+  /** RF-11, RF-16. The rules live in `checkStatusChange` (shared, unit-tested). */
+  async changeStatus(
+    actor: Actor,
+    number: number,
+    input: ChangeStatusInput,
+  ): Promise<TicketDetail> {
+    const ticket = await this.findAccessible(actor, number);
+    const check = checkStatusChange({
+      role: actor.role,
+      from: ticket.status,
+      to: input.status,
+      resolvedAt: ticket.resolvedAt,
+      reopenWindowDays: await this.repo.reopenWindowDays(),
+    });
+    if (!check.ok) {
+      switch (check.reason) {
+        case 'same':
+          return toDetailDto(ticket);
+        case 'closed':
+          throw new ConflictError('TICKET_CLOSED', 'El ticket está cerrado y no se puede cambiar');
+        case 'reopen_window':
+          throw new ConflictError(
+            'REOPEN_WINDOW_EXPIRED',
+            'Pasó el plazo para reabrir este ticket. Abrí uno nuevo y lo vemos.',
+          );
+        case 'not_allowed':
+          throw actor.kind === 'customer'
+            ? new ForbiddenError('Solo podés marcar el ticket como resuelto o reabrirlo')
+            : new AppError(400, 'INVALID_STATUS', 'No se puede pasar el ticket a ese estado');
+      }
+    }
+
+    const now = new Date();
+    const data: Prisma.TicketUncheckedUpdateInput = { status: input.status };
+    if (input.status === 'resolved') data.resolvedAt = now;
+    else if (input.status === 'closed') data.closedAt = now;
+    else if (ticket.status === 'resolved') data.resolvedAt = null;
+
+    const eventData = { from: ticket.status, to: input.status, reason: input.reason ?? null };
+    const type = isReopen(ticket.status, input.status) ? 'reopened' : 'status_changed';
+    return this.apply(actor, ticket, data, [{ type, data: eventData }]);
+  }
+
+  /**
+   * Team and assignee (RF-13, RF-30). Supervisors and admins assign freely; an agent can only take
+   * an unassigned ticket of one of their teams (SPEC §3).
+   */
+  async assign(actor: Actor, number: number, input: AssignTicketInput): Promise<TicketDetail> {
+    const ticket = await this.findAccessible(actor, number);
+    if (actor.role === 'agent') await this.assertCanTake(actor, ticket, input);
+
+    const teamChanged = input.teamId !== undefined && input.teamId !== ticket.teamId;
+    const newTeam = teamChanged && input.teamId ? await this.repo.findTeam(input.teamId) : null;
+    if (teamChanged && input.teamId && !newTeam) {
+      throw invalidField('teamId', 'Elegí un equipo de la lista');
+    }
+    const team = teamChanged ? newTeam : ticket.team;
+
+    let assigneeId: string | null;
+    if (input.assigneeId !== undefined) assigneeId = input.assigneeId;
+    else if (teamChanged && ticket.assigneeId && team) {
+      // Moving to another team keeps the agent only if they also work there.
+      assigneeId = (await this.repo.isMember(team.id, ticket.assigneeId))
+        ? ticket.assigneeId
+        : null;
+    } else assigneeId = ticket.assigneeId;
+
+    const assigneeChanged = assigneeId !== ticket.assigneeId;
+    // A kept agent is checked again when the team changes: they must work in the new one.
+    const assignee =
+      assigneeId && (assigneeChanged || teamChanged)
+        ? await this.resolveAssignee(assigneeId, team?.id)
+        : null;
+
+    const reason = input.reason ?? null;
+    const data: Prisma.TicketUncheckedUpdateInput = {};
+    const events: EventInput[] = [];
+    if (teamChanged) {
+      data.teamId = team?.id ?? null;
+      if (newTeam) data.departmentId = newTeam.departmentId;
+      events.push({
+        type: 'team_changed',
+        data: { from: refOf(ticket.team), to: refOf(team), reason },
+      });
+    }
+    if (assigneeChanged) {
+      data.assigneeId = assignee?.id ?? null;
+      events.push(
+        assignee
+          ? {
+              type: 'assigned',
+              data: { from: personOf(ticket.assignee), to: personOf(assignee), reason },
+            }
+          : { type: 'unassigned', data: { from: personOf(ticket.assignee), reason } },
+      );
+      if (assignee && ticket.status === 'new') {
+        data.status = 'open';
+        events.push({ type: 'status_changed', data: { from: 'new', to: 'open', reason: null } });
+      }
+    }
+    return this.apply(actor, ticket, data, events);
+  }
+
+  async addTag(actor: Actor, number: number, tagId: string): Promise<TicketDetail> {
+    const ticket = await this.findAccessible(actor, number);
+    if (ticket.tags.some((t) => t.tagId === tagId)) return toDetailDto(ticket);
+    const [tag] = await this.repo.findTags([tagId]);
+    if (!tag) throw invalidField('tagId', 'Esa etiqueta ya no existe');
+    return this.apply(actor, ticket, { tags: { create: { tagId } } }, [
+      { type: 'tag_added', data: { tag: { id: tag.id, name: tag.name, color: tag.color } } },
+    ]);
+  }
+
+  async removeTag(actor: Actor, number: number, tagId: string): Promise<TicketDetail> {
+    const ticket = await this.findAccessible(actor, number);
+    const link = ticket.tags.find((t) => t.tagId === tagId);
+    if (!link) throw new NotFoundError('TAG_NOT_ON_TICKET', 'El ticket no tiene esa etiqueta');
+    const { tag } = link;
+    return this.apply(
+      actor,
+      ticket,
+      { tags: { delete: { ticketId_tagId: { ticketId: ticket.id, tagId } } } },
+      [{ type: 'tag_removed', data: { tag: { id: tag.id, name: tag.name, color: tag.color } } }],
+    );
+  }
+
+  // ─── Helpers ────────────────────────────────────────────────────────────────
+
+  private async scope(actor: Actor): Promise<Prisma.TicketWhereInput> {
+    const teamIds = actor.role === 'agent' ? await this.repo.teamIdsOf(actor.id) : [];
+    return scopeWhere(actor, teamIds);
+  }
+
+  /** Out of scope answers 404 as well: the ticket's existence is not revealed (RNF-03). */
+  private async findAccessible(actor: Actor, number: number): Promise<DetailRow> {
+    const ticket = await this.repo.findByNumber(number, await this.scope(actor));
+    if (!ticket) throw ticketNotFound();
+    return ticket;
+  }
+
+  /** Writes the change and its events in one transaction (RNF-10). */
+  private async insert(
+    actor: Actor,
+    input: {
+      data: Prisma.TicketUncheckedCreateInput;
+      tagIds: string[];
+      events?: EventInput[];
+    },
+  ): Promise<TicketDetail> {
+    const ticket = await this.db.$transaction(async (tx) => {
+      const created = await tx.ticket.create({
+        data: {
+          ...input.data,
+          tags: input.tagIds.length
+            ? { createMany: { data: input.tagIds.map((tagId) => ({ tagId })) } }
+            : undefined,
+        },
+      });
+      await activity.record(tx, created.id, actor, [
+        { type: 'created', data: { channel: created.channel, priority: created.priority } },
+        ...(input.events ?? []),
+      ]);
+      return this.repo.findById(tx, created.id);
+    });
+    return toDetailDto(ticket);
+  }
+
+  private async apply(
+    actor: Actor,
+    ticket: DetailRow,
+    data: Prisma.TicketUncheckedUpdateInput,
+    events: EventInput[],
+  ): Promise<TicketDetail> {
+    if (events.length === 0) return toDetailDto(ticket);
+    const updated = await this.db.$transaction(async (tx) => {
+      // updatedAt moves on every change, also tag-only ones (inbox sort).
+      await tx.ticket.update({
+        where: { id: ticket.id },
+        data: { ...data, updatedAt: new Date() },
+      });
+      await activity.record(tx, ticket.id, actor, events);
+      return this.repo.findById(tx, ticket.id);
+    });
+    return toDetailDto(updated);
+  }
+
+  private async resolveCategory(id: string | null | undefined, onlyActive: boolean) {
+    if (!id) return null;
+    const category = await this.repo.findCategory(id);
+    if (!category || (onlyActive && !category.isActive)) {
+      throw invalidField('categoryId', 'Elegí una categoría de la lista');
+    }
+    return category;
+  }
+
+  /** Active staff; when the ticket has a team, a member of it. */
+  private async resolveAssignee(userId: string, teamId: string | undefined) {
+    const user = await this.repo.findActiveStaff(userId);
+    if (!user) throw invalidField('assigneeId', 'El agente no existe o está desactivado');
+    if (teamId && !(await this.repo.isMember(teamId, userId))) {
+      throw invalidField('assigneeId', 'El agente no es miembro del equipo del ticket');
+    }
+    return user;
+  }
+
+  private async assertCanTake(actor: Actor, ticket: DetailRow, input: AssignTicketInput) {
+    const takesIt =
+      input.assigneeId === actor.id &&
+      (input.teamId === undefined || input.teamId === ticket.teamId) &&
+      ticket.assigneeId === null &&
+      ticket.teamId !== null &&
+      (await this.repo.teamIdsOf(actor.id)).includes(ticket.teamId);
+    if (!takesIt) {
+      throw new ForbiddenError(
+        'Solo podés tomar tickets sin asignar de tus equipos',
+        'CANNOT_ASSIGN',
+      );
+    }
+  }
+}
