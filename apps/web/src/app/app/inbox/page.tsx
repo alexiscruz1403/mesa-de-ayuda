@@ -1,21 +1,14 @@
-import { Inbox } from 'lucide-react';
 import type { Metadata } from 'next';
-import { EmptyState } from '@/components/empty-state';
-import { PageHeader } from '@/components/page-header';
+import { Suspense } from 'react';
+import { InboxScreen } from '@/components/tickets/inbox-screen';
 
 export const metadata: Metadata = { title: 'Bandeja' };
 
 export default function InboxPage() {
+  // useSearchParams needs a Suspense boundary for the static render.
   return (
-    <>
-      <PageHeader title="Bandeja" />
-      <section className="rounded-lg bg-surface shadow-ring">
-        <EmptyState
-          icon={Inbox}
-          title="No tenés tickets asignados"
-          description="Los tickets de tus equipos van a aparecer acá apenas lleguen."
-        />
-      </section>
-    </>
+    <Suspense>
+      <InboxScreen />
+    </Suspense>
   );
 }
