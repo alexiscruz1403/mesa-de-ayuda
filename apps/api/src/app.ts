@@ -13,6 +13,8 @@ import { errorHandler, notFound } from './middlewares/error-handler';
 import { requestLogger } from './middlewares/request-logger';
 import { authRoutes } from './modules/auth/auth.routes';
 import { AuthService } from './modules/auth/auth.service';
+import { catalogRoutes } from './modules/catalog/catalog.routes';
+import { CatalogService } from './modules/catalog/catalog.service';
 import { customersRoutes } from './modules/customers/customers.routes';
 import { CustomersService } from './modules/customers/customers.service';
 import { healthRoutes } from './modules/health/health.routes';
@@ -63,6 +65,7 @@ export function createApp(deps: AppDeps): Express {
   const usersService = new UsersService(deps.db, authService);
   const organizationService = new OrganizationService(deps.db);
   const customersService = new CustomersService(deps.db, authService);
+  const catalogService = new CatalogService(deps.db);
   const auth = authenticate(env);
 
   const api = express.Router();
@@ -78,6 +81,7 @@ export function createApp(deps: AppDeps): Express {
   api.use(usersRoutes(usersService, auth));
   api.use(organizationRoutes(organizationService, auth));
   api.use(customersRoutes(customersService, auth));
+  api.use(catalogRoutes(catalogService, auth));
   app.use(API_PREFIX, api);
 
   app.use(notFound);
