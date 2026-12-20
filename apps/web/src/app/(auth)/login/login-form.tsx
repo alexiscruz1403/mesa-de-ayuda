@@ -10,6 +10,7 @@ import { FormError } from '@/components/auth/form-error';
 import { Segmented } from '@/components/auth/segmented';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
+import { PasswordInput } from '@/components/ui/password-input';
 import { useSession } from '@/lib/auth/auth-provider';
 import { canVisit, homeFor, safeNext } from '@/lib/auth/routes';
 import { applyApiError } from '@/lib/form-errors';
@@ -97,8 +98,7 @@ export function LoginForm() {
         </Field>
         <Field label="Contraseña" error={errors.password?.message}>
           {(props) => (
-            <Input
-              type="password"
+            <PasswordInput
               autoComplete="current-password"
               {...props}
               {...form.register('password')}

@@ -10,7 +10,8 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { FormError } from '@/components/auth/form-error';
 import { Button } from '@/components/ui/button';
-import { Field, Input } from '@/components/ui/field';
+import { Field } from '@/components/ui/field';
+import { PasswordInput } from '@/components/ui/password-input';
 import { apiFetch } from '@/lib/api-client';
 import { applyApiError } from '@/lib/form-errors';
 
@@ -79,8 +80,7 @@ export function ResetPasswordForm() {
       <form noValidate onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
         <Field label="Contraseña nueva" error={errors.password?.message}>
           {(props) => (
-            <Input
-              type="password"
+            <PasswordInput
               autoComplete="new-password"
               autoFocus
               {...props}
@@ -90,12 +90,7 @@ export function ResetPasswordForm() {
         </Field>
         <Field label="Repetí la contraseña" error={errors.confirm?.message}>
           {(props) => (
-            <Input
-              type="password"
-              autoComplete="new-password"
-              {...props}
-              {...form.register('confirm')}
-            />
+            <PasswordInput autoComplete="new-password" {...props} {...form.register('confirm')} />
           )}
         </Field>
         <FormError message={formError} />
