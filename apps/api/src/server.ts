@@ -5,9 +5,11 @@ import { parseEnv, readAppVersion } from './config/env';
 import { createPrisma } from './db/prisma';
 import { createLogger } from './lib/logger';
 import { createMailer } from './lib/mailer';
+import { EventBus } from './lib/event-bus';
 import { createStorage } from './lib/storage';
+import { createRealtime } from './realtime/socket';
 
-/** One Node process: Express now; Socket.IO (stage 3) and jobs (stage 4) share this http.Server. */
+/** One Node process: Express and Socket.IO (and the jobs of stage 4) share this http.Server. */
 async function main(): Promise<void> {
   const env = parseEnv(process.env);
   const logger = createLogger(env);
@@ -19,7 +21,9 @@ async function main(): Promise<void> {
     logger.warn('RESEND_API_KEY is empty: emails are written to the log instead of being sent');
   }
 
+  const bus = new EventBus(logger);
   const app = createApp({
+    bus,
     env,
     logger,
     db: prisma,
@@ -33,6 +37,14 @@ async function main(): Promise<void> {
   });
 
   const server = createServer(app);
+  const realtime = createRealtime({
+    httpServer: server,
+    db: prisma,
+    bus,
+    logger,
+    tokens: env,
+    origins: env.WEB_ORIGIN,
+  });
   server.listen(env.PORT, () => logger.info(`API listening on http://localhost:${env.PORT}`));
 
   let closing = false;
@@ -40,7 +52,8 @@ async function main(): Promise<void> {
     if (closing) return;
     closing = true;
     logger.info({ signal }, 'Shutting down');
-    server.close(() => {
+    // Closing Socket.IO also closes the http.Server.
+    void realtime.close().finally(() => {
       void prisma.$disconnect().finally(() => process.exit(0));
     });
     // Do not hang forever on open keep-alive connections.
