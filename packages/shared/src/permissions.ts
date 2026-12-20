@@ -38,7 +38,9 @@ export const permissions = [
   // Configuration and reports (stages 4 and 5)
   'sla:manage',
   'rules:manage',
+  /** Tags. Categories are admin only (SPEC §6 "Catálogos"). */
   'catalog:manage',
+  'categories:manage',
   'canned:manage',
   'reports:read',
   'reports:export',
