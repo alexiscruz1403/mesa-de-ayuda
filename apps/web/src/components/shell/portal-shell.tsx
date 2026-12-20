@@ -1,13 +1,16 @@
 'use client';
 
-import { Bell, CircleUser } from 'lucide-react';
+import { Bell } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { type ReactNode } from 'react';
 import { Logo } from '@/components/logo';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
+import { RequireSession } from '@/lib/auth/require-session';
 import { cn } from '@/lib/utils';
+import { AccountMenu } from './account-menu';
+import { ShellSkeleton } from './shell-skeleton';
 
 const links = [
   { label: 'Mis tickets', href: '/portal/tickets' },
@@ -53,14 +56,12 @@ export function PortalShell({ children }: { children: ReactNode }) {
               <Bell />
             </Button>
             <ThemeToggle />
-            <Button variant="ghost" size="icon" aria-label="Tu cuenta" disabled>
-              <CircleUser />
-            </Button>
+            <AccountMenu />
           </div>
         </div>
       </header>
       <main id="contenido" className="mx-auto max-w-[1040px] p-[var(--pad)]">
-        {children}
+        <RequireSession fallback={<ShellSkeleton />}>{children}</RequireSession>
       </main>
     </div>
   );

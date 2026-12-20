@@ -19,6 +19,8 @@ export interface NavItem {
   label: string;
   href: string;
   icon: LucideIcon;
+  /** Narrows the group's roles for this item. */
+  roles?: readonly Role[];
 }
 
 export interface NavGroup {
@@ -49,7 +51,7 @@ export const consoleNav: NavGroup[] = [
       { label: 'Reglas de asignación', href: '/app/admin/rules', icon: Zap },
       { label: 'Categorías y etiquetas', href: '/app/admin/categories', icon: Tag },
       { label: 'Respuestas predefinidas', href: '/app/admin/canned', icon: MessagesSquare },
-      { label: 'Configuración', href: '/app/admin/settings', icon: Settings },
+      { label: 'Configuración', href: '/app/admin/settings', icon: Settings, roles: ['admin'] },
     ],
   },
   {
@@ -59,9 +61,14 @@ export const consoleNav: NavGroup[] = [
   },
 ];
 
-/** Groups the role can see. Until auth lands (stage 1) the shell shows the admin view. */
+/** Groups and items the role can see (SPEC §3). */
 export function navForRole(role: Role): NavGroup[] {
-  return consoleNav.filter((group) => group.roles.includes(role));
+  return consoleNav
+    .filter((group) => group.roles.includes(role))
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !item.roles || item.roles.includes(role)),
+    }));
 }
 
 /** Active when the path is the item itself or one of its children. */
