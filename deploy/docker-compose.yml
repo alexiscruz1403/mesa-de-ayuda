@@ -1,0 +1,44 @@
+# Soporte on the VPS. Needs the shared infrastructure (Compose project "portfolio", network "portfolio").
+# API environment in ${PORTFOLIO_DIR}/soporte/api.env (see deploy/README.md).
+name: soporte
+
+x-api-env: &api-env
+  env_file: ${PORTFOLIO_DIR:?PORTFOLIO_DIR is not set}/soporte/api.env
+
+services:
+  api:
+    build: { context: .., target: api }
+    image: soporte-api:latest
+    <<: *api-env
+    restart: unless-stopped
+    mem_limit: 512m
+    networks:
+      portfolio:
+        aliases: [soporte-api]
+
+  web:
+    build:
+      context: ..
+      target: web
+      args:
+        API_URL: http://soporte-api:4000
+    image: soporte-web:latest
+    restart: unless-stopped
+    mem_limit: 512m
+    depends_on: [api]
+    networks:
+      portfolio:
+        aliases: [soporte-web]
+
+  # bash deploy/app.sh run --rm migrate                          -> prisma migrate deploy
+  # bash deploy/app.sh run --rm migrate pnpm exec prisma db seed -> demo data (from stage 1)
+  migrate:
+    build: { context: .., target: migrate }
+    image: soporte-migrate:latest
+    <<: *api-env
+    profiles: [tools]
+    networks: [portfolio]
+
+networks:
+  portfolio:
+    external: true
