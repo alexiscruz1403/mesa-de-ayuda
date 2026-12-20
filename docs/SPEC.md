@@ -1221,12 +1221,12 @@ Estimaciones para una persona trabajando a tiempo parcial. **MVP = Etapas 0 a 5.
 - **Entregable:** repo que levanta con `pnpm dev` y CI en verde.
 
 ### Etapa 1: Autenticación, roles y organización (MVP) · ~1,5 semanas
-- [ ] Login de personal y de clientes, registro de cliente, refresh rotativo, logout.
-- [ ] Middlewares `authenticate` y `authorize`, matriz de permisos en `shared`.
-- [ ] CRUD de usuarios, departamentos, equipos y miembros.
-- [ ] CRUD de clientes y empresas.
-- [ ] Protección de rutas en Next.js por rol.
-- [ ] Seed con 1 admin, 1 supervisor, 4 agentes, 2 departamentos, 3 equipos, 20 clientes.
+- [x] Login de personal y de clientes, registro de cliente, refresh rotativo, logout (también recuperación de contraseña e invitación del personal por email con Resend).
+- [x] Middlewares `authenticate` y `authorize`, matriz de permisos en `shared`.
+- [x] CRUD de usuarios, departamentos, equipos y miembros.
+- [x] CRUD de clientes y empresas.
+- [x] Protección de rutas en Next.js por rol.
+- [x] Seed con 1 admin, 1 supervisor, 4 agentes, 2 departamentos, 3 equipos, 20 clientes.
 - **Entregable:** se puede entrar con cada rol y ver menús distintos.
 
 ### Etapa 2: Tickets e historial (MVP) · ~1,5 semanas
@@ -1324,6 +1324,7 @@ JWT_REFRESH_SECRET=
 ACCESS_TOKEN_TTL=15m
 REFRESH_TOKEN_TTL=7d
 WEB_ORIGIN=http://localhost:3002
+APP_URL=                               # base de los links de los emails; vacío = primer origen de WEB_ORIGIN
 R2_ACCOUNT_ID=
 R2_ENDPOINT=https://<account_id>.r2.cloudflarestorage.com
 R2_BUCKET=                              # bucket compartido por los 3 proyectos
