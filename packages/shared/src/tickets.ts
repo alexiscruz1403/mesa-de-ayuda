@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { tagSchema } from './catalog.js';
+import { messageSchema } from './messages.js';
 import {
   type Role,
   type TicketStatus,
@@ -89,11 +90,15 @@ export const ticketEventSchema = z.object({
 });
 export type TicketEvent = z.infer<typeof ticketEventSchema>;
 
-/**
- * `GET /tickets/:number/timeline` (RF-44): events now; messages join it in stage 3 with their own
- * `kind`.
- */
-export const timelineItemSchema = ticketEventSchema.extend({ kind: z.literal('event') });
+/** `GET /tickets/:number/timeline` (RF-44): messages and events in one list, oldest first. */
+export const timelineEventItemSchema = ticketEventSchema.extend({ kind: z.literal('event') });
+export const timelineMessageItemSchema = messageSchema.extend({ kind: z.literal('message') });
+export const timelineItemSchema = z.discriminatedUnion('kind', [
+  timelineEventItemSchema,
+  timelineMessageItemSchema,
+]);
+export type TimelineEventItem = z.infer<typeof timelineEventItemSchema>;
+export type TimelineMessageItem = z.infer<typeof timelineMessageItemSchema>;
 export type TimelineItem = z.infer<typeof timelineItemSchema>;
 
 // ─── Writes ────────────────────────────────────────────────────────────────────
