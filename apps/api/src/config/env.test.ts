@@ -20,7 +20,15 @@ describe('parseEnv', () => {
     expect(() => parseEnv({ DATABASE_URL, NODE_ENV: 'production' })).toThrow(/JWT_ACCESS_SECRET/);
   });
 
-  it('rejects a prefix with slashes', () => {
-    expect(() => parseEnv({ DATABASE_URL, R2_PREFIX: 'soporte/' })).toThrow(/R2_PREFIX/);
+  it.each(['soporte/', 'soporte//', ' soporte '])('normalizes the prefix "%s"', (prefix) => {
+    expect(parseEnv({ DATABASE_URL, R2_PREFIX: prefix }).R2_PREFIX).toBe('soporte');
+  });
+
+  it('defaults an empty prefix to soporte', () => {
+    expect(parseEnv({ DATABASE_URL, R2_PREFIX: '' }).R2_PREFIX).toBe('soporte');
+  });
+
+  it.each(['soporte/dev', '/soporte', 'Soporte', '../x'])('rejects the prefix "%s"', (prefix) => {
+    expect(() => parseEnv({ DATABASE_URL, R2_PREFIX: prefix })).toThrow(/R2_PREFIX/);
   });
 });
