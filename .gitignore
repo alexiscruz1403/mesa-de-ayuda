@@ -1,3 +1,33 @@
+# Local folders, not versioned
 .claude/
 design/
 docs/
+
+# Dependencies and builds
+node_modules/
+dist/
+.next/
+out/
+.turbo/
+coverage/
+apps/api/src/generated/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Logs and OS
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Tests
+playwright-report/
+test-results/

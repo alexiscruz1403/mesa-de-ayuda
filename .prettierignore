@@ -1,0 +1,10 @@
+pnpm-lock.yaml
+**/dist
+**/.next
+**/.turbo
+**/coverage
+**/generated
+**/migrations/**/*.sql
+docs
+design
+.claude
