@@ -20,6 +20,8 @@ import { CustomersService } from './modules/customers/customers.service';
 import { healthRoutes } from './modules/health/health.routes';
 import { organizationRoutes } from './modules/organization/organization.routes';
 import { OrganizationService } from './modules/organization/organization.service';
+import { ticketsRoutes } from './modules/tickets/tickets.routes';
+import { TicketsService } from './modules/tickets/tickets.service';
 import { usersRoutes } from './modules/users/users.routes';
 import { UsersService } from './modules/users/users.service';
 
@@ -66,6 +68,7 @@ export function createApp(deps: AppDeps): Express {
   const organizationService = new OrganizationService(deps.db);
   const customersService = new CustomersService(deps.db, authService);
   const catalogService = new CatalogService(deps.db);
+  const ticketsService = new TicketsService(deps.db);
   const auth = authenticate(env);
 
   const api = express.Router();
@@ -80,6 +83,7 @@ export function createApp(deps: AppDeps): Express {
   );
   api.use(usersRoutes(usersService, auth));
   api.use(organizationRoutes(organizationService, auth));
+  api.use(ticketsRoutes(ticketsService, auth));
   api.use(customersRoutes(customersService, auth));
   api.use(catalogRoutes(catalogService, auth));
   app.use(API_PREFIX, api);

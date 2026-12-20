@@ -89,6 +89,13 @@ export const ticketEventSchema = z.object({
 });
 export type TicketEvent = z.infer<typeof ticketEventSchema>;
 
+/**
+ * `GET /tickets/:number/timeline` (RF-44): events now; messages join it in stage 3 with their own
+ * `kind`.
+ */
+export const timelineItemSchema = ticketEventSchema.extend({ kind: z.literal('event') });
+export type TimelineItem = z.infer<typeof timelineItemSchema>;
+
 // ─── Writes ────────────────────────────────────────────────────────────────────
 
 const subjectSchema = z
