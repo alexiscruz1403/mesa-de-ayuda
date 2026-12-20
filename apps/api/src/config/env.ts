@@ -23,10 +23,15 @@ const envSchema = z.object({
   R2_ACCOUNT_ID: optional(z.string()),
   R2_ENDPOINT: optional(z.url()),
   R2_BUCKET: optional(z.string()),
-  R2_PREFIX: z
-    .string()
-    .regex(/^[a-z0-9-]+$/, 'R2_PREFIX es un solo segmento sin barras (ej. soporte)')
-    .default('soporte'),
+  // One path segment. A trailing slash (the convention of the other portfolio projects,
+  // e.g. "soporte/") is accepted and removed, since buildKey() adds the separators itself.
+  R2_PREFIX: z.preprocess(
+    (v) => (typeof v === 'string' ? v.trim().replace(/\/+$/, '') || undefined : v),
+    z
+      .string()
+      .regex(/^[a-z0-9-]+$/, 'R2_PREFIX es un solo segmento (ej. soporte o soporte/)')
+      .default('soporte'),
+  ),
   R2_ACCESS_KEY_ID: optional(z.string()),
   R2_SECRET_ACCESS_KEY: optional(z.string()),
   RESEND_API_KEY: optional(z.string()),
