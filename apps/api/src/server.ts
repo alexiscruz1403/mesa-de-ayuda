@@ -4,6 +4,7 @@ import { createApp } from './app';
 import { parseEnv, readAppVersion } from './config/env';
 import { createPrisma } from './db/prisma';
 import { createLogger } from './lib/logger';
+import { createMailer } from './lib/mailer';
 import { createStorage } from './lib/storage';
 
 /** One Node process: Express now; Socket.IO (stage 3) and jobs (stage 4) share this http.Server. */
@@ -13,10 +14,16 @@ async function main(): Promise<void> {
   const prisma = createPrisma(env.DATABASE_URL);
   const storage = createStorage(env);
   if (!storage) logger.warn('R2 is not configured: attachments are disabled');
+  const mailer = createMailer(env, logger);
+  if (mailer.kind !== 'resend') {
+    logger.warn('RESEND_API_KEY is empty: emails are written to the log instead of being sent');
+  }
 
   const app = createApp({
     env,
     logger,
+    db: prisma,
+    mailer,
     storage,
     version: readAppVersion(),
     checkDb: async () => {
