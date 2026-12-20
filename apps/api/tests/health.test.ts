@@ -1,12 +1,7 @@
 import request from 'supertest';
 import { afterAll, describe, expect, it } from 'vitest';
 import { healthResponseSchema } from '@helpdesk/shared';
-import { parseEnv } from '../src/config/env';
-import { createPrisma } from '../src/db/prisma';
-import { testApp } from './helpers';
-
-const env = parseEnv(process.env);
-const prisma = createPrisma(env.DATABASE_URL);
+import { db as prisma, testApp } from './helpers';
 
 afterAll(async () => {
   await prisma.$disconnect();

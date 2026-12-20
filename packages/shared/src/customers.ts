@@ -39,12 +39,12 @@ export const createCompanySchema = z.object({
   ).optional(),
   notes: nullableText(notesSchema).optional(),
 });
-export type CreateCompanyInput = z.input<typeof createCompanySchema>;
+export type CreateCompanyInput = z.infer<typeof createCompanySchema>;
 
 export const updateCompanySchema = createCompanySchema
   .partial()
   .refine((value) => Object.keys(value).length > 0, 'Enviá al menos un campo');
-export type UpdateCompanyInput = z.input<typeof updateCompanySchema>;
+export type UpdateCompanyInput = z.infer<typeof updateCompanySchema>;
 
 export const customerSchema = z.object({
   id: z.uuid(),
@@ -73,9 +73,9 @@ export const createCustomerSchema = z.object({
   notes: nullableText(notesSchema).optional(),
   companyId: nullableText(z.uuid()).optional(),
 });
-export type CreateCustomerInput = z.input<typeof createCustomerSchema>;
+export type CreateCustomerInput = z.infer<typeof createCustomerSchema>;
 
 export const updateCustomerSchema = createCustomerSchema
   .partial()
   .refine((value) => Object.keys(value).length > 0, 'Enviá al menos un campo');
-export type UpdateCustomerInput = z.input<typeof updateCustomerSchema>;
+export type UpdateCustomerInput = z.infer<typeof updateCustomerSchema>;

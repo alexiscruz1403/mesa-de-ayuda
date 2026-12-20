@@ -43,7 +43,7 @@ export const createUserSchema = z.object({
   role: staffRoleSchema,
   maxActiveTickets: maxActiveTicketsSchema.default(10),
 });
-export type CreateUserInput = z.input<typeof createUserSchema>;
+export type CreateUserInput = z.infer<typeof createUserSchema>;
 
 /** `POST /users`: the temporary password is shown once and never stored in clear. */
 export const createUserResponseSchema = z.object({

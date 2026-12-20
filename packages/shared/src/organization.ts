@@ -59,7 +59,7 @@ export const createTeamSchema = z.object({
   name: nameSchema,
   assignStrategy: assignStrategySchema.default('round_robin'),
 });
-export type CreateTeamInput = z.input<typeof createTeamSchema>;
+export type CreateTeamInput = z.infer<typeof createTeamSchema>;
 
 export const updateTeamSchema = z
   .object({ name: nameSchema, assignStrategy: assignStrategySchema })
@@ -72,4 +72,4 @@ export const addTeamMemberSchema = z.object({
   userId: z.uuid('Elegí un usuario'),
   isLead: z.boolean().default(false),
 });
-export type AddTeamMemberInput = z.input<typeof addTeamMemberSchema>;
+export type AddTeamMemberInput = z.infer<typeof addTeamMemberSchema>;
