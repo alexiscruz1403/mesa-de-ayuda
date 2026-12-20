@@ -9,6 +9,7 @@ import { useForm } from 'react-hook-form';
 import { FormError } from '@/components/auth/form-error';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
+import { PasswordInput } from '@/components/ui/password-input';
 import { useSession } from '@/lib/auth/auth-provider';
 import { applyApiError } from '@/lib/form-errors';
 
@@ -54,12 +55,7 @@ export default function RegisterPage() {
         </Field>
         <Field label="Contraseña" hint="Al menos 8 caracteres." error={errors.password?.message}>
           {(props) => (
-            <Input
-              type="password"
-              autoComplete="new-password"
-              {...props}
-              {...form.register('password')}
-            />
+            <PasswordInput autoComplete="new-password" {...props} {...form.register('password')} />
           )}
         </Field>
         <FormError message={formError} />

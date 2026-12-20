@@ -33,7 +33,12 @@ export function authRoutes({
     validate({ body: registerSchema }),
     c.register,
   );
-  router.post('/auth/login', authRateLimit(limits, 10), validate({ body: loginSchema }), c.login);
+  router.post(
+    '/auth/login',
+    authRateLimit(limits, 10, 15, true),
+    validate({ body: loginSchema }),
+    c.login,
+  );
   router.post('/auth/refresh', c.refresh);
   // Works with only the cookie: an expired access token must not prevent signing out.
   router.post('/auth/logout', c.logout);
