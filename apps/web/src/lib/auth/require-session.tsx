@@ -24,7 +24,9 @@ export function RequireSession({
   const allowed = role ? canVisit(role, pathname) : false;
 
   useEffect(() => {
-    if (status === 'anonymous') {
+    if (status === 'signed-out') {
+      router.replace('/login');
+    } else if (status === 'anonymous') {
       router.replace(`/login?expired=1&next=${encodeURIComponent(pathname)}`);
     } else if (status === 'authenticated' && role && !allowed) {
       router.replace(homeFor(role));

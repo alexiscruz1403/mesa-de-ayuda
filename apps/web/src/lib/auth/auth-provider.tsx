@@ -19,7 +19,8 @@ import {
 } from 'react';
 import { apiFetch, onSessionChange, refreshSession, setSession } from '@/lib/api-client';
 
-type Status = 'loading' | 'authenticated' | 'anonymous';
+/** `signed-out` is an explicit logout, so the guards send to /login without the "session ended" note. */
+type Status = 'loading' | 'authenticated' | 'anonymous' | 'signed-out';
 
 interface AuthContextValue {
   status: Status;
@@ -65,6 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     await apiFetch('/auth/logout', { method: 'POST' }).catch(() => undefined);
     setSession(null);
+    setStatus('signed-out');
     queryClient.clear();
   }, [queryClient]);
 
