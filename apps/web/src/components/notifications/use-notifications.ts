@@ -75,6 +75,21 @@ export function describeNotification(n: Notification): { title: string; detail: 
             detail: due ? `${urgent}Venció el ${formatDateTime(due)}` : urgent || null,
           };
     }
+    case 'ticket_escalated': {
+      const to = typeof n.data.to === 'string' ? n.data.to : 'otro agente';
+      return {
+        title: `${ticket} pasó a ${to}`,
+        detail: 'Era urgente y venció su SLA: lo escalamos dentro del equipo.',
+      };
+    }
+    case 'csat_received': {
+      const rating = typeof n.data.rating === 'number' ? n.data.rating : null;
+      const comment = typeof n.data.preview === 'string' ? n.data.preview : null;
+      return {
+        title: `${by ?? 'El cliente'} calificó ${ticket}${rating ? ` con ${rating} de 5` : ''}`,
+        detail: comment,
+      };
+    }
     default:
       return { title: `Novedad en ${ticket}`, detail: null };
   }

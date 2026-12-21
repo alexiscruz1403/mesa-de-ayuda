@@ -17,11 +17,14 @@ import {
   formatCount,
   formatDuration,
   formatRate,
+  formatScore,
   localToday,
+  type MetricKind,
 } from './format';
 import { KpiCard, KpiSkeleton } from './kpi-card';
 import { Panel, Shimmer } from './panel';
 import { SlaBreakdown } from './sla-breakdown';
+import { ExportButton } from './export-button';
 import { useAgentsReport, useOverview, useSlaReport, useTicketsOverTime } from './use-reports';
 
 const presets = [
@@ -35,7 +38,7 @@ type Preset = (typeof presets)[number]['value'];
 const kpis: {
   key: keyof ReportMetrics;
   label: string;
-  kind: 'count' | 'duration' | 'rate';
+  kind: MetricKind;
   better: Better;
 }[] = [
   { key: 'created', label: 'Creados', kind: 'count', better: 'neutral' },
@@ -48,13 +51,22 @@ const kpis: {
   },
   { key: 'avgResolutionMinutes', label: 'Resolución media', kind: 'duration', better: 'down' },
   { key: 'slaCompliance', label: 'Cumplimiento SLA', kind: 'rate', better: 'up' },
+  { key: 'csatAverage', label: 'CSAT', kind: 'score', better: 'up' },
 ];
 
-function formatKpi(value: number | null, kind: 'count' | 'duration' | 'rate') {
+function formatKpi(value: number | null, kind: MetricKind) {
   if (kind === 'count') return formatCount(value ?? 0);
   if (kind === 'duration') return formatDuration(value);
+  if (kind === 'score') return formatScore(value);
   return formatRate(value);
 }
+
+const csatHint = (responses: number) =>
+  responses === 0
+    ? 'Sin respuestas'
+    : responses === 1
+      ? '1 respuesta'
+      : `${formatCount(responses)} respuestas`;
 
 /**
  * Performance dashboard (RF-45, RF-46, DESIGN §6.9). Supervisors and admins see the whole
@@ -110,6 +122,7 @@ export function DashboardScreen() {
                 onChange={setPreset}
               />
             </div>
+            {can('reports:export') && <ExportButton query={query} />}
           </>
         }
       />
@@ -124,7 +137,7 @@ export function DashboardScreen() {
           <QueryError error={overview.error} onRetry={() => void overview.refetch()} />
         </section>
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3 max-sm:grid-cols-1">
+        <div className="grid grid-cols-3 gap-3 max-sm:grid-cols-1 min-[1180px]:grid-cols-6">
           {overview.data
             ? kpis.map((kpi) => (
                 <KpiCard
@@ -138,6 +151,9 @@ export function DashboardScreen() {
                     kpi.better,
                   )}
                   days={overview.data.days}
+                  {...(kpi.key === 'csatAverage' && {
+                    hint: csatHint(overview.data.current.csatResponses),
+                  })}
                 />
               ))
             : kpis.map((kpi) => <KpiSkeleton key={kpi.key} />)}

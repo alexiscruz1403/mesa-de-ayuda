@@ -3,6 +3,7 @@ import {
   compare,
   formatDay,
   formatDuration,
+  formatScore,
   formatRate,
   localToday,
   rateTone,
@@ -72,5 +73,21 @@ describe('dashboard formatting', () => {
     expect(rollingRate(days, 1)).toEqual([1, 0, null, 1]);
     expect(rollingRate(days, 2)).toEqual([1, 0.5, 0, 1]);
     expect(rollingRate([{ slaMet: 0, slaBreached: 0 }], 7)).toEqual([null]);
+  });
+});
+
+describe('scores', () => {
+  it('formats the CSAT average out of five', () => {
+    expect(formatScore(4.26)).toBe('4,3 / 5');
+    expect(formatScore(4)).toBe('4,0 / 5');
+    expect(formatScore(null)).toBe('—');
+  });
+
+  it('compares scores in points', () => {
+    expect(compare(4.5, 4.2, 'score', 'up')).toEqual({
+      direction: 'up',
+      text: '+0,3 pts',
+      tone: 'good',
+    });
   });
 });

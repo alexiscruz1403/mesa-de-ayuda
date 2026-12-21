@@ -2,6 +2,10 @@
 
 const integer = new Intl.NumberFormat('es-AR');
 const oneDecimal = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 });
+const scoreFormat = new Intl.NumberFormat('es-AR', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
 
 export const formatCount = (value: number) => integer.format(value);
 
@@ -25,6 +29,13 @@ export function formatDuration(minutes: number | null): string {
   return hours ? `${days} d ${hours} h` : `${days} d`;
 }
 
+/** CSAT average: 4.26 → «4,3 / 5»; null → «—». */
+export function formatScore(value: number | null): string {
+  return value === null ? '—' : `${scoreFormat.format(value)} / 5`;
+}
+
+export type MetricKind = 'count' | 'duration' | 'rate' | 'score';
+
 /** Which way is good news for a metric. */
 export type Better = 'up' | 'down' | 'neutral';
 export type Tone = 'good' | 'bad' | 'neutral';
@@ -37,19 +48,22 @@ export interface Delta {
 }
 
 /**
- * Change against the previous period. Rates compare in percentage points; counts and durations in
- * percent. Null when either side has no data (or the previous count was 0).
+ * Change against the previous period. Rates compare in percentage points, scores in points and
+ * counts and durations in percent. Null when either side has no data (or the previous count was 0).
  */
 export function compare(
   current: number | null,
   previous: number | null,
-  kind: 'count' | 'duration' | 'rate',
+  kind: MetricKind,
   better: Better,
 ): Delta | null {
   if (current === null || previous === null) return null;
   let change: number;
   let unit: string;
-  if (kind === 'rate') {
+  if (kind === 'score') {
+    change = current - previous;
+    unit = 'pts';
+  } else if (kind === 'rate') {
     change = (current - previous) * 100;
     unit = 'pp';
   } else {

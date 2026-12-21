@@ -16,6 +16,9 @@ import { formatDateTime, formatRelative } from '@/lib/labels';
 import { qs } from '@/lib/query-string';
 import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
+import { CsatCard } from './csat-card';
+import { Highlighted, SearchSnippet } from './highlighted';
+import { MergedBanner } from './merged-banner';
 import { StatusBadge } from './indicators';
 import { TicketNotFound } from './ticket-not-found';
 import { ticketApi, useTicket, useTicketMutation } from './use-ticket';
@@ -115,8 +118,9 @@ export function PortalTicketList() {
                         <span className="font-mono text-[12.5px] font-normal text-ink-3">
                           #{ticket.number}
                         </span>{' '}
-                        {ticket.subject}
+                        <Highlighted text={ticket.highlight?.subject ?? ticket.subject} />
                       </p>
+                      <SearchSnippet snippet={ticket.highlight?.snippet} />
                       <p className="mt-1 flex flex-wrap items-center gap-2 text-[12.5px] text-ink-3">
                         <StatusBadge status={ticket.status} />
                         <span>
@@ -211,46 +215,59 @@ function PortalLoaded({ ticket }: { ticket: TicketDetail }) {
         <p className="text-[14px] leading-relaxed whitespace-pre-wrap">{ticket.description}</p>
       </section>
 
-      <section className="flex flex-col gap-3 rounded-lg bg-surface p-5 shadow-ring sm:flex-row sm:items-center sm:justify-between">
-        {active ? (
-          <>
-            <p className="text-[13.5px] text-ink-2">¿Ya se solucionó? Avisanos y lo cerramos.</p>
-            <Button
-              variant="secondary"
-              loading={status.isPending}
-              onClick={() => status.mutate('resolved')}
-            >
-              <Check aria-hidden />
-              {status.isPending ? 'Guardando…' : 'Marcar como resuelto'}
-            </Button>
-          </>
-        ) : ticket.status === 'resolved' ? (
-          <>
+      {ticket.mergedInto ? (
+        <MergedBanner
+          target={ticket.mergedInto}
+          href={`/portal/tickets/${ticket.mergedInto.number}`}
+        />
+      ) : null}
+
+      {ticket.mergedInto ? null : (
+        <section className="flex flex-col gap-3 rounded-lg bg-surface p-5 shadow-ring sm:flex-row sm:items-center sm:justify-between">
+          {active ? (
+            <>
+              <p className="text-[13.5px] text-ink-2">¿Ya se solucionó? Avisanos y lo cerramos.</p>
+              <Button
+                variant="secondary"
+                loading={status.isPending}
+                onClick={() => status.mutate('resolved')}
+              >
+                <Check aria-hidden />
+                {status.isPending ? 'Guardando…' : 'Marcar como resuelto'}
+              </Button>
+            </>
+          ) : ticket.status === 'resolved' ? (
+            <>
+              <p className="text-[13.5px] text-ink-2">
+                ¿El problema volvió? Podés reabrirlo durante unos días después de resuelto.
+              </p>
+              <Button
+                variant="secondary"
+                loading={status.isPending}
+                onClick={() => status.mutate('open')}
+              >
+                <RotateCcw aria-hidden />
+                {status.isPending ? 'Reabriendo…' : 'Reabrir'}
+              </Button>
+            </>
+          ) : (
             <p className="text-[13.5px] text-ink-2">
-              ¿El problema volvió? Podés reabrirlo durante unos días después de resuelto.
+              Este ticket está cerrado. Si necesitás algo más,{' '}
+              <Link
+                href="/portal/tickets/new"
+                className="font-medium text-accent-text hover:underline"
+              >
+                creá un ticket nuevo
+              </Link>
+              .
             </p>
-            <Button
-              variant="secondary"
-              loading={status.isPending}
-              onClick={() => status.mutate('open')}
-            >
-              <RotateCcw aria-hidden />
-              {status.isPending ? 'Reabriendo…' : 'Reabrir'}
-            </Button>
-          </>
-        ) : (
-          <p className="text-[13.5px] text-ink-2">
-            Este ticket está cerrado. Si necesitás algo más,{' '}
-            <Link
-              href="/portal/tickets/new"
-              className="font-medium text-accent-text hover:underline"
-            >
-              creá un ticket nuevo
-            </Link>
-            .
-          </p>
-        )}
-      </section>
+          )}
+        </section>
+      )}
+
+      {(ticket.status === 'resolved' || ticket.status === 'closed') && !ticket.mergedInto ? (
+        <CsatCard ticket={ticket} />
+      ) : null}
 
       <TicketConversation ticket={ticket} perspective="customer" />
     </div>

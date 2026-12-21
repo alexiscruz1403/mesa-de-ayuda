@@ -122,3 +122,55 @@ export async function apiFetch<T>(path: string, init?: ApiFetchInit): Promise<T>
     return request<T>(path, init);
   }
 }
+
+export interface Download {
+  blob: Blob;
+  filename: string | null;
+}
+
+async function requestFile(path: string): Promise<Download> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_PREFIX}${path}`, {
+      credentials: 'same-origin',
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+    });
+  } catch {
+    throw new ApiRequestError(0, 'NETWORK_ERROR', 'No pudimos conectar con el servidor.');
+  }
+  if (!res.ok) {
+    const parsed = apiErrorSchema.safeParse(await res.json().catch(() => null));
+    if (parsed.success) {
+      const { code, message, details } = parsed.data.error;
+      throw new ApiRequestError(res.status, code, message, details);
+    }
+    throw new ApiRequestError(res.status, 'HTTP_ERROR', 'El servidor respondió con un error.');
+  }
+  const disposition = res.headers.get('Content-Disposition') ?? '';
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
+  return { blob: await res.blob(), filename: match?.[1] ? decodeURIComponent(match[1]) : null };
+}
+
+/** Downloads a non-JSON answer (a CSV export) with the same session handling as apiFetch. */
+export async function apiDownload(path: string): Promise<Download> {
+  try {
+    return await requestFile(path);
+  } catch (error) {
+    if (!(error instanceof ApiRequestError && error.status === 401)) throw error;
+    const session = await refreshSession();
+    if (!session) throw error;
+    return requestFile(path);
+  }
+}
+
+/** Hands a downloaded file to the browser as a regular download. */
+export function saveDownload({ blob, filename }: Download, fallback: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename ?? fallback;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}

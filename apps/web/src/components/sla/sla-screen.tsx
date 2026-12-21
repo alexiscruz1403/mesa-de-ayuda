@@ -458,6 +458,34 @@ function HoursCard({
           );
         })}
       </dl>
+      <HolidaysLine holidays={hours.holidays} />
     </section>
+  );
+}
+
+function HolidaysLine({ holidays }: { holidays: BusinessHours['holidays'] }) {
+  if (holidays.length === 0) {
+    return <p className="mt-2 text-[12.5px] text-ink-3">Sin feriados cargados.</p>;
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  const next = holidays.find((h) => h.date >= today);
+  return (
+    <p className="mt-2 text-[12.5px] text-ink-3">
+      {holidays.length === 1 ? '1 feriado' : `${holidays.length} feriados`}
+      {next ? (
+        <>
+          {' '}
+          · próximo:{' '}
+          <span className="text-ink-2">
+            {new Date(`${next.date}T12:00:00Z`).toLocaleDateString('es-AR', {
+              day: 'numeric',
+              month: 'short',
+              timeZone: 'UTC',
+            })}{' '}
+            ({next.name})
+          </span>
+        </>
+      ) : null}
+    </p>
   );
 }

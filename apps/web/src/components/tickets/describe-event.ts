@@ -1,6 +1,10 @@
 import type { TicketEvent, TicketPriority, TicketStatus } from '@helpdesk/shared';
 import {
   ArrowRightLeft,
+  ArrowUpRight,
+  Archive,
+  GitMerge,
+  Star,
   CircleCheck,
   Flag,
   FolderInput,
@@ -23,6 +27,11 @@ type Ref = { id: string; name: string } | null;
 type Perspective = 'staff' | 'customer';
 
 const refName = (value: unknown) => (value as Ref)?.name ?? null;
+const ticketRef = (value: unknown) => {
+  const t = value as { number?: number; subject?: string } | null;
+  return t?.number ? `#${t.number}${t.subject ? ` «${t.subject}»` : ''}` : 'otro ticket';
+};
+const stars = (n: unknown) => (typeof n === 'number' ? `${n} de 5` : '');
 
 const strategyText: Record<string, string> = {
   round_robin: 'por turnos',
@@ -128,6 +137,31 @@ export function describeEvent(
       return text({ icon: Tag, text: `${actor} agregó la etiqueta «${refName(d.tag) ?? ''}»` });
     case 'tag_removed':
       return { icon: Tag, text: `${actor} quitó la etiqueta «${refName(d.tag) ?? ''}»` };
+    case 'auto_closed':
+      return {
+        icon: Archive,
+        text: `El sistema cerró el ticket tras ${String(d.days)} días resuelto`,
+      };
+    case 'escalated':
+      return {
+        icon: ArrowUpRight,
+        text: `Se escaló a ${refName(d.to) ?? 'otro agente'} por vencer el SLA de ${targetOf(d.target)}${refName(d.from) ? ` (lo tenía ${refName(d.from)})` : ''}`,
+      };
+    case 'merged_into':
+      return {
+        icon: GitMerge,
+        text: `${actor} ${verb('unificó', 'unificaste')} este ticket con ${ticketRef(d.to)}`,
+      };
+    case 'merged_from':
+      return {
+        icon: GitMerge,
+        text: `${actor} ${verb('unificó', 'unificaste')} ${ticketRef(d.from)} en este ticket`,
+      };
+    case 'csat_rated':
+      return {
+        icon: Star,
+        text: `${actor} ${verb('calificó', 'calificaste')} la atención con ${stars(d.rating)}`,
+      };
     default:
       return { icon: RefreshCw, text: `${actor} actualizó el ticket` };
   }

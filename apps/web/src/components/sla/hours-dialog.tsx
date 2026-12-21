@@ -3,6 +3,7 @@
 import {
   type BusinessHourSlot,
   type BusinessHours,
+  type Holiday,
   type SaveBusinessHoursInput,
   findOverlappingSlot,
   isValidTimeZone,
@@ -66,7 +67,34 @@ function toSlots(week: Week): { slots: BusinessHourSlot[] } | { error: string } 
   return { slots };
 }
 
-/** Name, zone and weekly slots of a working calendar (RF-33). */
+/** Holidays: complete rows, sorted, without repeated dates. */
+function toHolidays(rows: Holiday[]): { holidays: Holiday[] } | { error: string } {
+  const filled = rows.filter((h) => h.date || h.name.trim());
+  for (const h of filled) {
+    if (!h.date) return { error: `Elegí la fecha del feriado «${h.name.trim()}».` };
+    if (!h.name.trim()) return { error: `Poné un nombre al feriado del ${formatHoliday(h.date)}.` };
+  }
+  const dates = new Set<string>();
+  for (const h of filled) {
+    if (dates.has(h.date)) return { error: `El ${formatHoliday(h.date)} está dos veces.` };
+    dates.add(h.date);
+  }
+  return {
+    holidays: filled
+      .map((h) => ({ date: h.date, name: h.name.trim() }))
+      .sort((a, b) => a.date.localeCompare(b.date)),
+  };
+}
+
+const formatHoliday = (date: string) =>
+  new Date(`${date}T12:00:00Z`).toLocaleDateString('es-AR', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+
+/** Name, zone, weekly slots and holidays of a working calendar (RF-33). */
 export function HoursDialog({
   open,
   hours,
@@ -81,6 +109,7 @@ export function HoursDialog({
   const [name, setName] = useState('');
   const [timezone, setTimezone] = useState(DEFAULT_ZONE);
   const [week, setWeek] = useState<Week>({});
+  const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [error, setError] = useState<string | null>(null);
   const zones = useMemo(() => {
     try {
@@ -104,6 +133,7 @@ export function HoursDialog({
         ? toWeek(hours.slots)
         : Object.fromEntries([1, 2, 3, 4, 5].map((d) => [d, [{ start: '09:00', end: '18:00' }]])),
     );
+    setHolidays(hours?.holidays ?? []);
     setError(null);
   } else if (!open && openedFor.open) {
     setOpenedFor({ open, hours });
@@ -131,8 +161,10 @@ export function HoursDialog({
     if (!isValidTimeZone(timezone)) return setError('Elegí una zona horaria de la lista.');
     const result = toSlots(week);
     if ('error' in result) return setError(result.error);
+    const days = toHolidays(holidays);
+    if ('error' in days) return setError(days.error);
     setError(null);
-    save.mutate({ name: name.trim(), timezone, slots: result.slots });
+    save.mutate({ name: name.trim(), timezone, slots: result.slots, holidays: days.holidays });
   };
 
   const setRanges = (day: number, ranges: Range[]) => setWeek((w) => ({ ...w, [day]: ranges }));
@@ -264,6 +296,64 @@ export function HoursDialog({
             «00:00» como hora de fin es la medianoche. Para un turno que cruza la medianoche, cargá
             una franja hasta las 00:00 y otra desde las 00:00 del día siguiente.
           </p>
+        </fieldset>
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="mb-0.5 text-[13px] font-[550]">Feriados</legend>
+          <p className="text-[12.5px] text-ink-3">
+            Esos días el SLA no corre, aunque caigan en un día con horario.
+          </p>
+          {holidays.length > 0 ? (
+            <ul className="flex max-h-[220px] flex-col gap-1.5 overflow-y-auto py-0.5">
+              {holidays.map((holiday, i) => (
+                <li key={i} className="flex items-center gap-2">
+                  <Input
+                    type="date"
+                    aria-label={`Fecha del feriado ${i + 1}`}
+                    // A row just added gets the focus.
+                    autoFocus={i === holidays.length - 1 && !holiday.date && !holiday.name}
+                    className="h-[32px] w-[150px] shrink-0 font-mono text-[13px]"
+                    value={holiday.date}
+                    onChange={(e) =>
+                      setHolidays((list) =>
+                        list.map((h, j) => (j === i ? { ...h, date: e.target.value } : h)),
+                      )
+                    }
+                  />
+                  <Input
+                    aria-label={`Nombre del feriado ${i + 1}`}
+                    placeholder="Día de la Independencia"
+                    maxLength={100}
+                    className="h-[32px] min-w-0 flex-1 text-[13px]"
+                    value={holiday.name}
+                    onChange={(e) =>
+                      setHolidays((list) =>
+                        list.map((h, j) => (j === i ? { ...h, name: e.target.value } : h)),
+                      )
+                    }
+                  />
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Quitar ${holiday.name || 'el feriado'}`}
+                    onClick={() => setHolidays((list) => list.filter((_, j) => j !== i))}
+                  >
+                    <X />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <div>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={holidays.length >= 60}
+              onClick={() => setHolidays((list) => [...list, { date: '', name: '' }])}
+            >
+              <Plus aria-hidden />
+              Agregar feriado
+            </Button>
+          </div>
         </fieldset>
         <FormError message={error ?? undefined} />
       </div>
