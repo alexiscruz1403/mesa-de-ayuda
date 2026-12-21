@@ -15,6 +15,7 @@ import type { Prisma } from '../../generated/prisma/client';
 import { BadRequestError, NotFoundError } from '../../lib/errors';
 import type { EventBus } from '../../lib/event-bus';
 import { type EventInput, activity } from '../activity/activity.repository';
+import { getGeneralSettings } from '../settings/settings.repository';
 import { SlaService } from '../sla/sla.service';
 import { toTicketRef } from '../tickets/ticket-access';
 import { Assigner } from './assigner';
@@ -63,8 +64,15 @@ export class AutomationService {
     this.sla = new SlaService(db);
   }
 
-  /** Retries the queue when an agent comes online or finishes a ticket (RF-41). */
+  /**
+   * Retries the queue when an agent comes online or finishes a ticket (RF-41), and escalates
+   * urgent tickets that breach their SLA (RF-42).
+   */
   register(): void {
+    this.bus.on('ticket.sla', async ({ ticket, kind, target, priority }) => {
+      if (kind !== 'breached' || priority !== 'urgent') return;
+      await this.escalate(ticket.id, target);
+    });
     this.bus.on('presence.changed', async ({ userId, presence }) => {
       if (presence === 'online') await this.drainQueue(await this.teamsOf(userId));
     });
@@ -74,6 +82,32 @@ export class AutomationService {
         await this.drainQueue(await this.teamsOf(previous.assigneeId));
       }
     });
+  }
+
+  /** Moves an urgent breached ticket to another agent, when the setting allows it. */
+  async escalate(ticketId: string, target: 'first_response' | 'resolution'): Promise<boolean> {
+    if (!(await getGeneralSettings(this.db)).autoEscalateUrgent) return false;
+    const outcome = await this.assigner.escalate(ticketId, target);
+    if (!outcome.escalated) return false;
+    const row = await this.db.ticket.findUniqueOrThrow({
+      where: { id: ticketId },
+      select: {
+        id: true,
+        number: true,
+        subject: true,
+        customerId: true,
+        teamId: true,
+        assigneeId: true,
+      },
+    });
+    const ticket = toTicketRef(row);
+    await this.bus.emit('ticket.escalated', { ticket, from: outcome.from, to: outcome.to });
+    await this.bus.emit('ticket.updated', {
+      ticket,
+      actor: null,
+      previous: { teamId: ticket.teamId, assigneeId: outcome.from?.id ?? null },
+    });
+    return true;
   }
 
   // ─── New tickets ────────────────────────────────────────────────────────────

@@ -2,7 +2,9 @@ import {
   type AddTicketTagInput,
   type AssignTicketInput,
   type ChangeStatusInput,
+  type CsatInput,
   type ListTicketsQuery,
+  type MergeTicketInput,
   type UpdateTicketInput,
   createStaffTicketSchema,
   createTicketSchema,
@@ -69,6 +71,16 @@ export class TicketsController {
   removeTag: RequestHandler = async (req, res) => {
     const { number, tagId } = req.params as unknown as TagParams;
     res.json(await this.service.removeTag(requireAuth(req), number, tagId));
+  };
+
+  merge: RequestHandler = async (req, res) => {
+    const { number } = req.params as unknown as NumberParams;
+    res.json(await this.service.merge(requireAuth(req), number, req.body as MergeTicketInput));
+  };
+
+  rate: RequestHandler = async (req, res) => {
+    const { number } = req.params as unknown as NumberParams;
+    res.status(201).json(await this.service.rate(requireAuth(req), number, req.body as CsatInput));
   };
 
   activity: RequestHandler = async (req, res) => {

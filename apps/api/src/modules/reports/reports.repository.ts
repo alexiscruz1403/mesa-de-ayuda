@@ -48,6 +48,35 @@ export interface SlaRow {
   resBreached: number;
 }
 
+export interface CsatRow {
+  average: number | null;
+  responses: number;
+}
+
+/** One row of `GET /reports/export.csv`. Dates are local text in the report's zone. */
+export interface ExportRow {
+  number: bigint;
+  subject: string;
+  status: string;
+  priority: string;
+  channel: string;
+  customer: string;
+  customerEmail: string;
+  company: string | null;
+  team: string | null;
+  assignee: string | null;
+  category: string | null;
+  createdAt: string;
+  firstRespondedAt: string | null;
+  resolvedAt: string | null;
+  firstResponseMinutes: number | null;
+  resolutionMinutes: number | null;
+  slaFirstResponse: string;
+  slaResolution: string;
+  csat: number | null;
+  mergedInto: bigint | null;
+}
+
 const { sql, empty } = Prisma;
 
 /** `[from 00:00, to + 1 day 00:00)` in the report's time zone, as timestamptz. */
@@ -159,6 +188,68 @@ export const reportsRepository = {
              : empty
          }
        ORDER BY m.resolved DESC, m.created DESC, u.full_name`;
+  },
+
+  /** CSAT (RF-47): ratings given in the range, of the tickets in scope. */
+  async csat(db: Db, range: Range, scope: ReportScope): Promise<CsatRow> {
+    const [row] = await db.$queryRaw<CsatRow[]>`
+      ${bounds(range)}
+      SELECT avg(c.rating)::float8 AS average, count(*)::int AS responses
+        FROM csat_ratings c
+        JOIN tickets t ON t.id = c.ticket_id
+       CROSS JOIN b
+       WHERE c.created_at >= b.s AND c.created_at < b.e ${scopeSql(scope)}`;
+    return row!;
+  },
+
+  /** Mean CSAT per assignee, for the agent ranking. */
+  async csatByAgent(
+    db: Db,
+    range: Range,
+    scope: ReportScope,
+  ): Promise<{ userId: string; average: number }[]> {
+    return db.$queryRaw`
+      ${bounds(range)}
+      SELECT t.assignee_id AS "userId", avg(c.rating)::float8 AS average
+        FROM csat_ratings c
+        JOIN tickets t ON t.id = c.ticket_id
+       CROSS JOIN b
+       WHERE c.created_at >= b.s AND c.created_at < b.e
+         AND t.assignee_id IS NOT NULL ${scopeSql(scope)}
+       GROUP BY t.assignee_id`;
+  },
+
+  /** Every ticket created in the range, for the CSV export (RF-48). */
+  async exportRows(db: Db, range: Range, scope: ReportScope): Promise<ExportRow[]> {
+    const local = (column: Prisma.Sql) =>
+      sql`to_char(${column} AT TIME ZONE ${range.tz}, 'YYYY-MM-DD HH24:MI')`;
+    return db.$queryRaw`
+      ${bounds(range)}
+      SELECT t.number, t.subject, t.status::text AS status, t.priority::text AS priority,
+             t.channel::text AS channel, cu.full_name AS customer, cu.email::text AS "customerEmail",
+             co.name AS company, tm.name AS team, u.full_name AS assignee, ca.name AS category,
+             ${local(sql`t.created_at`)} AS "createdAt",
+             ${local(sql`t.first_responded_at`)} AS "firstRespondedAt",
+             ${local(sql`t.resolved_at`)} AS "resolvedAt",
+             round(extract(epoch FROM t.first_responded_at - t.created_at) / 60)::float8
+               AS "firstResponseMinutes",
+             round(extract(epoch FROM t.resolved_at - t.created_at) / 60)::float8
+               AS "resolutionMinutes",
+             t.sla_first_response_state::text AS "slaFirstResponse",
+             t.sla_resolution_state::text AS "slaResolution",
+             c.rating::int AS csat,
+             m.number AS "mergedInto"
+        FROM tickets t
+       CROSS JOIN b
+        JOIN customers cu ON cu.id = t.customer_id
+        LEFT JOIN companies co ON co.id = cu.company_id AND co.deleted_at IS NULL
+        LEFT JOIN teams tm ON tm.id = t.team_id
+        LEFT JOIN users u ON u.id = t.assignee_id
+        LEFT JOIN categories ca ON ca.id = t.category_id
+        LEFT JOIN csat_ratings c ON c.ticket_id = t.id
+        LEFT JOIN tickets m ON m.id = t.merged_into_id
+       WHERE ${created} ${scopeSql(scope)}
+       ORDER BY t.created_at, t.number`;
   },
 
   async slaByPriority(db: Db, range: Range, scope: ReportScope): Promise<SlaRow[]> {

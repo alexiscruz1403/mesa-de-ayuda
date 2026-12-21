@@ -5,11 +5,12 @@ import type {
   TicketSummary,
   TicketView,
 } from '@helpdesk/shared';
-import { activeTicketStatuses } from '@helpdesk/shared';
+import { HIGHLIGHT_END, HIGHLIGHT_START, activeTicketStatuses } from '@helpdesk/shared';
 import type { Db } from '../../db/prisma';
-import type { Prisma } from '../../generated/prisma/client';
+import { Prisma } from '../../generated/prisma/client';
 import type { Actor } from '../../lib/actor';
 import { type Cursor, decodeCursor } from '../../lib/pagination';
+import { getGeneralSettings } from '../settings/settings.repository';
 
 export const summaryInclude = {
   customer: {
@@ -30,6 +31,8 @@ export const summaryInclude = {
 export const detailInclude = {
   ...summaryInclude,
   createdBy: { select: { id: true, fullName: true } },
+  mergedInto: { select: { number: true, subject: true } },
+  csat: { select: { rating: true, comment: true, createdAt: true } },
 } satisfies Prisma.TicketInclude;
 
 export type SummaryRow = Prisma.TicketGetPayload<{ include: typeof summaryInclude }>;
@@ -77,6 +80,16 @@ export function toDetailDto(row: DetailRow): TicketDetail {
     firstRespondedAt: iso(row.firstRespondedAt),
     resolvedAt: iso(row.resolvedAt),
     closedAt: iso(row.closedAt),
+    mergedInto: row.mergedInto
+      ? { number: Number(row.mergedInto.number), subject: row.mergedInto.subject }
+      : null,
+    csat: row.csat
+      ? {
+          rating: row.csat.rating,
+          comment: row.csat.comment,
+          createdAt: row.csat.createdAt.toISOString(),
+        }
+      : null,
   };
 }
 
@@ -98,12 +111,32 @@ export function viewWhere(view: TicketView, actor: Actor): Prisma.TicketWhereInp
   }
 }
 
-/** `#1042` / `1042` → the number; anything else → text in the subject or the customer. */
-function searchWhere(q: string): Prisma.TicketWhereInput {
+/** `#1042` / `1042` → that ticket number; anything else is a text search. */
+export function ticketNumberOf(q: string): bigint | null {
   const number = /^#?(\d{1,15})$/.exec(q);
-  if (number) return { number: BigInt(number[1]!) };
+  return number ? BigInt(number[1]!) : null;
+}
+
+/** Most matches a text search keeps (by relevance): plenty for an inbox. */
+const SEARCH_LIMIT = 1000;
+
+/**
+ * The words of a text search in both configurations of `search_vector` (see the migration):
+ * Spanish stems, es_unaccent forgives missing accents.
+ */
+const tsQuery = (q: string) =>
+  Prisma.sql`(websearch_to_tsquery('spanish', ${q}) || websearch_to_tsquery('es_unaccent', ${q}))`;
+
+/**
+ * A number goes straight to the ticket; text looks in the subject and description (full text, the
+ * ids of `searchIds`) and in the customer's name and email.
+ */
+function searchWhere(q: string, matchIds: readonly string[] = []): Prisma.TicketWhereInput {
+  const number = ticketNumberOf(q);
+  if (number !== null) return { number };
   return {
     OR: [
+      ...(matchIds.length ? [{ id: { in: [...matchIds] } }] : []),
       { subject: { contains: q, mode: 'insensitive' } },
       { customer: { fullName: { contains: q, mode: 'insensitive' } } },
       { customer: { email: { contains: q, mode: 'insensitive' } } },
@@ -111,7 +144,11 @@ function searchWhere(q: string): Prisma.TicketWhereInput {
   };
 }
 
-export function filtersWhere(query: ListTicketsQuery, actor: Actor): Prisma.TicketWhereInput[] {
+export function filtersWhere(
+  query: ListTicketsQuery,
+  actor: Actor,
+  matchIds?: readonly string[],
+): Prisma.TicketWhereInput[] {
   const and: Prisma.TicketWhereInput[] = [];
   if (query.view) and.push(viewWhere(query.view, actor));
   if (query.status) and.push({ status: { in: query.status } });
@@ -124,7 +161,7 @@ export function filtersWhere(query: ListTicketsQuery, actor: Actor): Prisma.Tick
   if (query.customerId) and.push({ customerId: query.customerId });
   if (query.tag) and.push({ tags: { some: { tagId: query.tag } } });
   if (query.sla) and.push({ slaResolutionState: query.sla });
-  if (query.q) and.push(searchWhere(query.q));
+  if (query.q) and.push(searchWhere(query.q, matchIds));
   return and;
 }
 
@@ -191,6 +228,45 @@ export class TicketsRepository {
     });
   }
 
+  /** Tickets whose subject or description match the words of `q` (GIN index, RNF-08). */
+  async searchIds(q: string): Promise<string[]> {
+    const rows = await this.db.$queryRaw<{ id: string }[]>`
+      SELECT id FROM tickets
+       WHERE search_vector @@ ${tsQuery(q)}
+       ORDER BY ts_rank(search_vector, ${tsQuery(q)}) DESC
+       LIMIT ${SEARCH_LIMIT}`;
+    return rows.map((row) => row.id);
+  }
+
+  /**
+   * The subject and a fragment of the description of each ticket with the matched words between
+   * HIGHLIGHT_START and HIGHLIGHT_END. The snippet is null when only the subject matched.
+   */
+  async highlights(
+    ids: readonly string[],
+    q: string,
+  ): Promise<Map<string, { subject: string; snippet: string | null }>> {
+    if (ids.length === 0) return new Map();
+    const marks = `StartSel=${HIGHLIGHT_START}, StopSel=${HIGHLIGHT_END}`;
+    const rows = await this.db.$queryRaw<{ id: string; subject: string; snippet: string }[]>`
+      SELECT id,
+             ts_headline('es_unaccent', subject, ${tsQuery(q)},
+                         ${`${marks}, HighlightAll=true`}) AS subject,
+             ts_headline('es_unaccent', description, ${tsQuery(q)},
+                         ${`${marks}, MaxFragments=1, MaxWords=18, MinWords=8`}) AS snippet
+        FROM tickets
+       WHERE id IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})`;
+    return new Map(
+      rows.map((row) => [
+        row.id,
+        {
+          subject: row.subject,
+          snippet: row.snippet.includes(HIGHLIGHT_START) ? row.snippet : null,
+        },
+      ]),
+    );
+  }
+
   count(where: Prisma.TicketWhereInput) {
     return this.db.ticket.count({ where });
   }
@@ -206,9 +282,8 @@ export class TicketsRepository {
     return tx.ticket.findUniqueOrThrow({ where: { id }, include: detailInclude });
   }
 
-  async reopenWindowDays(): Promise<number | undefined> {
-    const row = await this.db.setting.findUnique({ where: { key: 'reopen_window_days' } });
-    return typeof row?.value === 'number' && row.value >= 0 ? row.value : undefined;
+  async reopenWindowDays(): Promise<number> {
+    return (await getGeneralSettings(this.db)).reopenWindowDays;
   }
 
   findCustomer(id: string) {

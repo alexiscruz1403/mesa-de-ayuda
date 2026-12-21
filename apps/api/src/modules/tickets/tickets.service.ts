@@ -3,6 +3,8 @@ import {
   type ChangeStatusInput,
   type CreateStaffTicketInput,
   type CreateTicketInput,
+  type CsatInput,
+  type MergeTicketInput,
   type ListTicketsQuery,
   type Page,
   type TicketDetail,
@@ -26,6 +28,7 @@ import {
   ForbiddenError,
   NotFoundError,
 } from '../../lib/errors';
+import { isUniqueViolation } from '../../lib/db-errors';
 import { toPage } from '../../lib/pagination';
 import type { EventBus } from '../../lib/event-bus';
 import { type EventInput, activity } from '../activity/activity.repository';
@@ -40,6 +43,7 @@ import {
   afterCursor,
   cursorOf,
   filtersWhere,
+  ticketNumberOf,
   toDetailDto,
   toSummaryDto,
   viewWhere,
@@ -77,12 +81,26 @@ export class TicketsService {
 
   async list(actor: Actor, query: ListTicketsQuery): Promise<Page<TicketSummary>> {
     const scope = await this.scope(actor);
+    const text = query.q && ticketNumberOf(query.q) === null ? query.q : null;
+    const matchIds = text ? await this.repo.searchIds(text) : undefined;
     const where = {
-      AND: [scope, ...filtersWhere(query, actor), afterCursor(query.sort, query.cursor)],
+      AND: [scope, ...filtersWhere(query, actor, matchIds), afterCursor(query.sort, query.cursor)],
     };
     const rows = await this.repo.list(where, query.sort, query.limit);
     const page = toPage(rows, query.limit, (row) => cursorOf(query.sort, row));
-    return { data: page.data.map(toSummaryDto), nextCursor: page.nextCursor };
+    const data = page.data.map(toSummaryDto);
+    if (text) {
+      // RNF-08: show why each row matched. Rows found by the customer's name keep their subject.
+      const marks = await this.repo.highlights(
+        data.map((t) => t.id).filter((id) => matchIds?.includes(id)),
+        text,
+      );
+      for (const ticket of data) {
+        const mark = marks.get(ticket.id);
+        if (mark) ticket.highlight = mark;
+      }
+    }
+    return { data, nextCursor: page.nextCursor };
   }
 
   async get(actor: Actor, number: number): Promise<TicketDetail> {
@@ -375,6 +393,124 @@ export class TicketsService {
       { tags: { delete: { ticketId_tagId: { ticketId: ticket.id, tagId } } } },
       [{ type: 'tag_removed', data: { tag: { id: tag.id, name: tag.name, color: tag.color } } }],
     );
+  }
+
+  /**
+   * RF-18: closes a duplicate into another ticket of the same customer. The duplicate keeps its
+   * messages and points to the target; the target gets its tags. Both timelines tell the story.
+   */
+  async merge(actor: Actor, number: number, input: MergeTicketInput): Promise<TicketDetail> {
+    if (input.targetNumber === number) {
+      throw invalidField('targetNumber', 'Elegí otro ticket: no se puede fusionar consigo mismo');
+    }
+    const source = await this.findAccessible(actor, number);
+    const target = await this.repo.findByNumber(input.targetNumber, await this.scope(actor));
+    if (!target)
+      throw invalidField('targetNumber', `No encontramos el ticket #${input.targetNumber}`);
+    if (source.customerId !== target.customerId) {
+      throw new ConflictError(
+        'MERGE_DIFFERENT_CUSTOMER',
+        'Solo se pueden fusionar tickets del mismo cliente',
+      );
+    }
+    if (source.status === 'closed' || target.status === 'closed') {
+      throw new ConflictError('MERGE_CLOSED', 'Los tickets cerrados no se pueden fusionar');
+    }
+
+    const now = new Date();
+    const sla = await this.sla.forStatus(source, 'closed', now);
+    const ref = (t: DetailRow) => ({ id: t.id, number: Number(t.number), subject: t.subject });
+    const updated = await this.db.$transaction(async (tx) => {
+      // Only a ticket that is still open moves: two merges at once cannot both win.
+      const { count } = await tx.ticket.updateMany({
+        where: { id: source.id, status: { not: 'closed' }, mergedIntoId: null },
+        data: {
+          ...sla.patch,
+          status: 'closed',
+          closedAt: now,
+          mergedIntoId: target.id,
+          updatedAt: now,
+        },
+      });
+      if (count === 0) {
+        throw new ConflictError('MERGE_CLOSED', 'Los tickets cerrados no se pueden fusionar');
+      }
+      const tagIds = source.tags.map((t) => t.tagId);
+      if (tagIds.length) {
+        await tx.ticketTag.createMany({
+          data: tagIds.map((tagId) => ({ ticketId: target.id, tagId })),
+          skipDuplicates: true,
+        });
+      }
+      await tx.ticket.update({ where: { id: target.id }, data: { updatedAt: now } });
+      await activity.record(tx, source.id, actor, [
+        { type: 'merged_into', data: { to: ref(target) } },
+      ]);
+      await activity.record(tx, target.id, actor, [
+        { type: 'merged_from', data: { from: ref(source) } },
+      ]);
+      return {
+        source: await this.repo.findById(tx, source.id),
+        target: await this.repo.findById(tx, target.id),
+      };
+    });
+    await this.bus.emit('ticket.updated', {
+      ticket: toTicketRef(updated.source),
+      actor,
+      previous: { teamId: source.teamId, assigneeId: source.assigneeId },
+      statusChange: { from: source.status, to: 'closed' },
+    });
+    await this.bus.emit('ticket.updated', {
+      ticket: toTicketRef(updated.target),
+      actor,
+      previous: { teamId: target.teamId, assigneeId: target.assigneeId },
+    });
+    return toDetailDto(updated.source);
+  }
+
+  /** RF-47: the customer rates a resolved (or closed) ticket once, from 1 to 5. */
+  async rate(actor: Actor, number: number, input: CsatInput): Promise<TicketDetail> {
+    const ticket = await this.findAccessible(actor, number);
+    if (actor.kind !== 'customer') {
+      throw new ForbiddenError('Solo el cliente califica la atención');
+    }
+    if (ticket.mergedIntoId || !['resolved', 'closed'].includes(ticket.status)) {
+      throw new ConflictError(
+        'CSAT_NOT_AVAILABLE',
+        'Podés calificar la atención cuando el ticket esté resuelto',
+      );
+    }
+    if (ticket.csat) throw this.alreadyRated();
+    let updated: DetailRow;
+    try {
+      updated = await this.db.$transaction(async (tx) => {
+        await tx.csatRating.create({
+          data: { ticketId: ticket.id, rating: input.rating, comment: input.comment ?? null },
+        });
+        await activity.record(tx, ticket.id, actor, [
+          { type: 'csat_rated', data: { rating: input.rating } },
+        ]);
+        return this.repo.findById(tx, ticket.id);
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) throw this.alreadyRated();
+      throw error;
+    }
+    await this.bus.emit('ticket.rated', {
+      ticket: toTicketRef(updated),
+      rating: input.rating,
+      comment: input.comment ?? null,
+    });
+    await this.bus.emit('ticket.updated', {
+      ticket: toTicketRef(updated),
+      actor,
+      previous: { teamId: updated.teamId, assigneeId: updated.assigneeId },
+    });
+    return toDetailDto(updated);
+  }
+
+  private alreadyRated() {
+    return new ConflictError('CSAT_ALREADY_RATED', 'Ya calificaste la atención de este ticket');
   }
 
   // ─── Helpers ────────────────────────────────────────────────────────────────

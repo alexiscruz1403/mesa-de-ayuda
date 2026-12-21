@@ -90,13 +90,24 @@ export class NotificationsService {
         await this.notify(ticket.assigneeId, 'new_message', ticket, data);
       }
     });
+    this.bus.on('ticket.rated', async ({ ticket, rating, comment }) => {
+      if (!ticket.assigneeId) return;
+      await this.notify(ticket.assigneeId, 'csat_received', ticket, {
+        rating,
+        preview: comment ? preview(comment) : null,
+      });
+    });
+    this.bus.on('ticket.escalated', async ({ ticket, from, to }) => {
+      // The new agent hears through `ticket_assigned` (ticket.updated); the previous one here.
+      if (from) await this.notify(from.id, 'ticket_escalated', ticket, { to: to.name });
+    });
     this.registerSla();
   }
 
   /**
    * RF-36, RF-42: at 80 % the assignee hears about it (or the team, if nobody has it); at the due
-   * date the leads of the team (or supervisors and admins) hear too. Urgent ones are only notified:
-   * reassigning them stays manual (automatic escalation is stage 6).
+   * date the leads of the team (or supervisors and admins) hear too. Urgent ones may also move to
+   * another agent (automatic escalation, AutomationService).
    */
   private registerSla(): void {
     this.bus.on('ticket.sla', async ({ ticket, kind, target, priority, dueAt }) => {
