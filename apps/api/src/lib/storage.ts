@@ -82,6 +82,8 @@ export interface ObjectStorage {
   presignUpload(request: UploadRequest): Promise<{ url: string; headers: Record<string, string> }>;
   presignDownload(key: string, fileName?: string, options?: { inline?: boolean }): Promise<string>;
   head(key: string): Promise<StoredObject | null>;
+  /** Stores bytes the API already has (files of inbound emails, stage 7). */
+  upload(key: string, body: Uint8Array, contentType: string): Promise<void>;
   delete(key: string): Promise<void>;
 }
 
@@ -137,6 +139,18 @@ export class Storage implements ObjectStorage {
       if ((error as { name?: string }).name === 'NotFound') return null;
       throw error;
     }
+  }
+
+  async upload(key: string, body: Uint8Array, contentType: string): Promise<void> {
+    assertOwnKey(this.root, key);
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: body,
+        ContentType: contentType,
+      }),
+    );
   }
 
   async delete(key: string): Promise<void> {

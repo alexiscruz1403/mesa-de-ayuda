@@ -207,6 +207,15 @@ export class AuthService {
     });
   }
 
+  /** A 72 h link to choose a password, for customers who came by email or chat (stage 7). */
+  async customerAccessUrl(customerId: string): Promise<string> {
+    const ref: PrincipalRef = { id: customerId, kind: 'customer' };
+    return this.resetUrl(
+      await this.createResetToken(ref, INVITATION_TOKEN_HOURS * 3_600_000),
+      'customer',
+    );
+  }
+
   revokeAllSessions(ref: PrincipalRef) {
     return this.repo.revokeAllRefreshTokens(ref);
   }

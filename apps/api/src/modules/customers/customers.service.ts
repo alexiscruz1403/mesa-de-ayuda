@@ -72,6 +72,35 @@ export class CustomersService {
     }
   }
 
+  /**
+   * The customer behind an email that arrived by itself (chat widget or inbound email, stage 7).
+   * An existing customer keeps their stored data. Null when they were removed.
+   */
+  async findOrCreateByEmail(input: {
+    email: string;
+    fullName: string;
+    /** Only for senders whose address is real: links them to the company of their domain. */
+    linkCompany?: boolean;
+  }): Promise<{ id: string } | null> {
+    const existing = await this.repo.findCustomerByEmail(input.email);
+    if (existing) return existing.deletedAt ? null : { id: existing.id };
+    const domain = input.email.split('@').pop()!;
+    const company = input.linkCompany ? await this.repo.findCompanyByDomain(domain) : null;
+    try {
+      const { id } = await this.repo.createCustomer({
+        email: input.email,
+        fullName: input.fullName,
+        companyId: company?.id ?? null,
+      });
+      return { id };
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      // Created by another request a moment ago.
+      const winner = await this.repo.findCustomerByEmail(input.email);
+      return winner && !winner.deletedAt ? { id: winner.id } : null;
+    }
+  }
+
   async update(id: string, input: UpdateCustomerInput): Promise<Customer> {
     if (!(await this.repo.findCustomer(id))) throw customerNotFound();
     await this.assertCompany(input.companyId);

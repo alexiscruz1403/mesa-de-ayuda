@@ -84,7 +84,13 @@ export class MessagesService {
     return rows.map(toMessageDto);
   }
 
-  async send(actor: Actor, number: number, input: SendMessageData): Promise<Message> {
+  /** `onSend` runs inside the transaction that writes the message (tickets by email, stage 7). */
+  async send(
+    actor: Actor,
+    number: number,
+    input: SendMessageData,
+    onSend?: (tx: Prisma.TransactionClient) => Promise<void>,
+  ): Promise<Message> {
     const ticket = await this.access.byNumber(actor, number);
     const isCustomer = actor.kind === 'customer';
     if (ticket.status === 'closed') {
@@ -191,6 +197,7 @@ export class MessagesService {
         select: ticketRefSelect,
       });
       await activity.record(tx, ticket.id, actor, events);
+      await onSend?.(tx);
       const full = await tx.message.findUniqueOrThrow({
         where: { id: created.id },
         include: messageInclude,

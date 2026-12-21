@@ -6,6 +6,8 @@ export interface EmailMessage {
   subject: string;
   html: string;
   text: string;
+  /** Where an answer goes, when it is not the sender (tickets by email, stage 7). */
+  replyTo?: string;
 }
 
 /** Sends transactional emails (RF-50). Implementations never throw: callers check the result. */
