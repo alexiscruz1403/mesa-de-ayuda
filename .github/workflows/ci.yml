@@ -47,6 +47,50 @@ jobs:
           NODE_ENV: test
       - run: pnpm build
 
+  e2e:
+    name: End-to-end tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17.6
+        env:
+          POSTGRES_USER: helpdesk_app
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: helpdesk
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U helpdesk_app -d helpdesk"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://helpdesk_app:password@localhost:5432/helpdesk
+      PORT: '4002'
+      WEB_ORIGIN: http://localhost:3002
+      API_URL: http://localhost:4002
+      NEXT_PUBLIC_SOCKET_URL: http://localhost:4002
+      TURBO_TELEMETRY_DISABLED: '1'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The build also generates the Prisma client the seed imports.
+      - run: pnpm build --filter @helpdesk/api --filter @helpdesk/web
+      - run: pnpm --filter @helpdesk/api db:deploy
+      - run: pnpm db:seed
+      - run: pnpm --filter @helpdesk/e2e exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: e2e/playwright-report
+          retention-days: 7
+
   deploy:
     name: Deploy to the VPS
     needs: ci
