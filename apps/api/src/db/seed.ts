@@ -561,7 +561,7 @@ async function seedTickets(tx: Tx, ctx: TicketSeedContext): Promise<void> {
     // First response: most of them before the due date, the rest some time after it.
     let respondedAt: number | null = null;
     if (assignee) {
-      const onTime = faker.datatype.boolean(priority === 'urgent' ? 0.85 : 0.93);
+      const onTime = faker.datatype.boolean(priority === 'urgent' ? 0.9 : 0.96);
       respondedAt = onTime
         ? between(createdMs, firstDue, 0.1, 0.9)
         : firstDue + faker.number.int({ min: 10, max: 240 }) * MINUTE;
@@ -623,7 +623,7 @@ async function seedTickets(tx: Tx, ctx: TicketSeedContext): Promise<void> {
       }
 
       if (status === 'resolved' || status === 'closed') {
-        const onTime = faker.datatype.boolean(0.88);
+        const onTime = faker.datatype.boolean(0.95);
         resolvedAt =
           onTime && resolutionDue > respondedAt
             ? between(respondedAt, resolutionDue, 0.2, 0.95)
