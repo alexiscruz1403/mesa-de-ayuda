@@ -13,6 +13,15 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   outputFileTracingRoot: path.resolve(process.cwd(), '../..'),
   poweredByHeader: false,
+  /** Only the chat widget may be shown inside other sites. */
+  async headers() {
+    return [
+      {
+        source: '/((?!widget$).*)',
+        headers: [{ key: 'Content-Security-Policy', value: "frame-ancestors 'self'" }],
+      },
+    ];
+  },
   async rewrites() {
     return [
       { source: '/api/:path*', destination: `${apiUrl}/api/:path*` },

@@ -30,7 +30,8 @@
   - [5.4 Tiempo real (Socket.IO)](#54-tiempo-real-socketio)
   - [5.5 SLA: cómo se calcula](#55-sla-cómo-se-calcula)
   - [5.6 Automatización de asignaciones](#56-automatización-de-asignaciones)
-  - [5.7 Frontend (Next.js)](#57-frontend-nextjs)
+  - [5.7 Widget de chat, email entrante e IA](#57-widget-de-chat-email-entrante-e-ia)
+  - [5.8 Frontend (Next.js)](#58-frontend-nextjs)
 - [6. Endpoints REST](#6-endpoints-rest)
   - [Auth](#auth)
   - [Usuarios (personal)](#usuarios-personal)
@@ -174,6 +175,12 @@ Plataforma de soporte tipo "helpdesk" (inspirada en Zendesk/Freshdesk, a escala 
 - RF-51. Gestión de usuarios del personal, roles y estado (activo/inactivo).
 - RF-52. Configuración general: nombre de la empresa, logo, días para auto-cierre, días para reabrir, categorías y etiquetas.
 
+**Canales de entrada e IA** (Etapa 7)
+- RF-53. Widget de chat embebible: cualquier sitio lo suma con un `<script>`; el visitante deja nombre, email y mensaje, y chatea en vivo. Cada conversación es un ticket con canal `chat`. El email no está verificado y la consola lo avisa.
+- RF-54. Un email a la dirección de soporte abre un ticket con canal `email`, con sus adjuntos. Si el cliente escribe en el mismo hilo, se agrega como mensaje. Las respuestas del equipo siguen solo en el portal (RF-50); quien no tiene contraseña recibe un enlace para crearla.
+- RF-55. Clasificación con IA de los tickets nuevos: completa la categoría si falta y ajusta la prioridad de los que abre el cliente, antes de las reglas de asignación. Si la IA falla o tarda, el ticket se crea igual.
+- RF-56. Sugerencia de respuesta con IA: el agente pide un borrador, lo revisa y lo envía. Nunca se envía solo.
+
 ### 1.2 Requerimientos no funcionales
 
 | ID | Categoría | Requerimiento |
@@ -198,6 +205,7 @@ Plataforma de soporte tipo "helpdesk" (inspirada en Zendesk/Freshdesk, a escala 
 | RNF-18 | Usabilidad | Interfaz en español; fechas mostradas en la zona horaria del usuario y guardadas en UTC (`timestamptz`). |
 | RNF-19 | Despliegue | Despliegue en la VPS compartida por los tres proyectos (Caddy y PostgreSQL compartidos en Docker; web y API del proyecto en sus propios contenedores, igual que gastronómico y boletería). En desarrollo, PostgreSQL en Docker con el `docker-compose.yml` del proyecto. Imágenes y archivos en el bucket R2 compartido, bajo el prefijo `soporte/`. |
 | RNF-20 | Documentación | README en inglés con capturas, diagrama de arquitectura, credenciales demo por rol y documentación OpenAPI (Swagger UI). |
+| RNF-21 | Privacidad | A la IA no se le envían nombre, email ni empresa del cliente, ni notas internas; los emails y números largos del texto se enmascaran. |
 
 ---
 
@@ -218,6 +226,9 @@ Plataforma de soporte tipo "helpdesk" (inspirada en Zendesk/Freshdesk, a escala 
 | **notifications** | Notificaciones in-app en tiempo real y emails transaccionales. |
 | **reports** | Métricas del dashboard y exportación CSV. |
 | **settings** | Configuración general de la empresa. |
+| **widget** | Conversaciones del chat embebible: sesión por ticket, mensajes, eventos en vivo. |
+| **inbound** | Webhook de email entrante, reintentos y conversión a ticket o mensaje. |
+| **ai** | Clasificación de tickets y sugerencia de respuesta con Google Gemini. |
 | **realtime** | Servidor Socket.IO: autenticación del socket, salas, eventos. |
 
 ### Pantallas principales (frontend)
@@ -502,7 +513,7 @@ Alternativa más simple para el MVP: guardar `last_read_message_id` por particip
 | actor_type | author_type | `system` para automatizaciones y jobs |
 | actor_user_id | uuid | NULL |
 | actor_customer_id | uuid | NULL |
-| type | varchar(50) | `created`, `status_changed`, `priority_changed`, `assigned`, `team_changed`, `tag_added`, `sla_warning`, `sla_breached`, `rule_applied`, `reopened`, … |
+| type | varchar(50) | `created`, `status_changed`, `priority_changed`, `assigned`, `team_changed`, `tag_added`, `sla_warning`, `sla_breached`, `rule_applied`, `reopened`, `ai_classified`, … |
 | data | jsonb | ej. `{"from":"open","to":"pending"}` |
 | created_at | timestamptz | índice `(ticket_id, created_at)` |
 
@@ -553,6 +564,10 @@ Alternativa más simple para el MVP: guardar `last_read_message_id` por particip
 |---|---|---|
 | key | varchar(100) | PK |
 | value | jsonb | ej. `auto_close_days`, `reopen_window_days`, `company_name` |
+
+Claves de la Etapa 7: `widget_enabled`, `ai_classification`, `ai_suggestions`.
+
+**inbound_emails** (Etapa 7): un registro por email recibido; el id de Resend es único, así un evento repetido no duplica el ticket. Guarda `message_id`, remitente, estado (`pending`, `processing`, `processed`, `discarded`, `failed`), intentos, motivo del descarte o error y `ticket_id`.
 
 ### 4.4 Diagrama ER (Mermaid)
 
@@ -745,7 +760,8 @@ flowchart LR
         DB[(portfolio-postgres<br/>contenedor compartido<br/>base helpdesk)]
     end
     R2[(Cloudflare R2<br/>bucket compartido<br/>prefijo soporte/)]
-    M[Resend<br/>emails]
+    M[Resend<br/>emails salientes y entrantes]
+    G[Google Gemini<br/>IA]
 
     B -- "HTTPS soporte.dominio" --> X
     X -- "/" --> N
@@ -757,6 +773,8 @@ flowchart LR
     J --> DB
     A --> R2
     A --> M
+    M -- webhook firmado --> A
+    A --> G
     J --> S
 ```
 
@@ -854,12 +872,15 @@ apps/api/src/
 │   ├── activity/
 │   ├── notifications/
 │   ├── reports/
-│   └── settings/
+│   ├── settings/
+│   ├── widget/               # chat embebible
+│   ├── inbound/              # webhook de email → ticket o mensaje
+│   └── ai/                   # clasificación y sugerencia de respuesta
 ├── realtime/
 │   ├── socket.ts             # init, middleware de auth del socket
 │   ├── rooms.ts              # helpers de salas
 │   └── emitter.ts            # interfaz que usan los servicios para emitir eventos
-├── lib/                      # logger, storage (S3 client), mailer, errores, paginación
+├── lib/                      # logger, storage (S3 client), mailer, email entrante, cliente de IA, errores, paginación
 └── tests/
 ```
 
@@ -883,9 +904,10 @@ apps/api/src/
 | `team:{id}` | miembros del equipo | nuevos tickets en la cola, cambios de bandeja |
 | `ticket:{id}` | quien abre el detalle y tiene acceso | mensajes, "escribiendo…", lecturas, cambios de estado |
 | `staff` | todo el personal | presencia de agentes |
+| `widget:{ticketId}` | el visitante del widget, con su token | aviso de que hay novedades y "escribiendo…" |
 
 **Eventos cliente → servidor:** `ticket:join`, `ticket:leave`, `typing:start`, `typing:stop`, `message:read`, `presence:set`.
-**Eventos servidor → cliente:** `message:new`, `message:read`, `typing`, `ticket:updated`, `ticket:assigned`, `ticket:created`, `notification:new`, `presence:changed`, `sla:warning`, `sla:breached`.
+**Eventos servidor → cliente:** `message:new`, `message:read`, `typing`, `ticket:updated`, `ticket:assigned`, `ticket:created`, `notification:new`, `presence:changed`, `sla:warning`, `sla:breached`; al widget, `widget:updated` y `widget:typing`.
 
 **Decisiones importantes**
 - Los mensajes se **envían por REST** (`POST /tickets/:id/messages`) y el servidor los **difunde por socket**. Así hay validación, permisos y persistencia en un solo lugar, y el chat sigue funcionando aunque el socket falle.
@@ -933,7 +955,23 @@ ticket.created
 - Las reglas **no reemplazan** el equipo ni el agente que eligió el personal al crear el ticket; la prioridad y las etiquetas sí se aplican. Cada evento guarda la regla que hizo ese cambio.
 - Las reglas se evalúan antes de emitir `ticket.created`, así la respuesta, las notificaciones y el socket ya ven el ticket asignado.
 
-### 5.7 Frontend (Next.js)
+### 5.7 Widget de chat, email entrante e IA
+
+**Widget**
+- `widget.js` no tiene dependencias: agrega un botón y, al abrirlo, un `<iframe>` a `/widget`. Como el iframe vive en el origen de la API, no hace falta abrir CORS. `/widget` es la única ruta que otros sitios pueden enmarcar (`frame-ancestors`).
+- El token del widget vale 7 días, sirve para **un solo ticket** y tiene otro `issuer`, así el resto de la API lo rechaza. Las respuestas nunca incluyen datos guardados del cliente, porque cualquiera puede escribir un email ajeno.
+- Los eventos del socket del widget no llevan contenido: avisan que hay novedades y el widget las pide por REST.
+
+**Email entrante**
+- El webhook verifica la firma, guarda la fila y responde 200; el contenido se procesa aparte y un job por minuto reintenta los pendientes (hasta 5 intentos).
+- Se descartan: otros destinatarios, remitente inválido, direcciones propias, respuestas automáticas y listas, DMARC fallido, clientes dados de baja y más de 10 por hora del mismo remitente.
+- Los adjuntos cumplen los mismos límites que en el portal. Son la excepción a la subida directa: los sube la API.
+
+**IA**
+- `AiClient` es una interfaz; la implementación usa Google Gemini por HTTP, con respuesta en JSON validada con Zod. La clasificación espera hasta 6 s y la sugerencia, hasta 20 s.
+- Sin `GEMINI_API_KEY`, sin las variables de Resend o con el ajuste apagado, esa función no aparece y el resto sigue igual.
+
+### 5.8 Frontend (Next.js)
 
 ```
 apps/web/src/
@@ -943,6 +981,8 @@ apps/web/src/
 │   │   ├── tickets/page.tsx
 │   │   ├── tickets/new/page.tsx
 │   │   └── tickets/[number]/page.tsx
+│   ├── widget/page.tsx             # contenido del iframe del chat
+│   ├── demo/page.tsx               # sitio de ejemplo con el widget
 │   └── app/                        # personal
 │       ├── inbox/page.tsx
 │       ├── tickets/[number]/page.tsx
@@ -1031,6 +1071,7 @@ Base: `/api/v1`. JSON. Paginación por cursor: `?limit=25&cursor=<opaque>` → `
 | GET | `/tickets/:number/timeline` | Mensajes + eventos combinados | según scope |
 | POST | `/tickets/:number/merge` | Fusionar en otro del mismo cliente (`{ targetNumber }`): el origen se cierra y apunta al destino | supervisor, admin |
 | POST | `/tickets/:number/csat` | Calificar de 1 a 5 con comentario opcional, una vez, si está resuelto o cerrado | cliente dueño |
+| POST | `/tickets/:number/suggest-reply` | Borrador de respuesta con IA (20 cada 10 min por usuario) | personal, según scope |
 | GET | `/tickets/views/counts` | Contadores de vistas rápidas | personal |
 
 ### Mensajes
@@ -1088,11 +1129,23 @@ Base: `/api/v1`. JSON. Paginación por cursor: `?limit=25&cursor=<opaque>` → `
 | GET | `/reports/sla` | Cumplimiento por prioridad y equipo | supervisor, admin |
 | GET | `/reports/export.csv` | Un ticket por fila, creados en el rango (`?from&to&tz&teamId`) | supervisor, admin |
 
+### Widget de chat
+| Método | Ruta | Descripción | Acceso |
+|---|---|---|---|
+| POST | `/widget/sessions` | `{ name, email, message }`: crea el ticket `chat` y devuelve el token y la conversación | Público (límite por IP y por email) |
+| GET | `/widget/messages` | Estado y últimos mensajes públicos | token del widget |
+| POST | `/widget/messages` | Enviar `{ body }` | token del widget |
+
+### Webhooks
+| Método | Ruta | Descripción | Acceso |
+|---|---|---|---|
+| POST | `/webhooks/resend` | Email recibido (`email.received`) | firma de Resend |
+
 ### Configuración y salud
 | Método | Ruta | Descripción | Acceso |
 |---|---|---|---|
-| GET | `/settings` | Configuración pública (nombre, logo) | Público |
-| GET | `/settings/general` | Nombre de la empresa, días de auto-cierre, ventana de reapertura y escalamiento de urgentes | admin |
+| GET | `/settings` | Configuración pública (nombre, logo, funciones disponibles) | Público |
+| GET | `/settings/general` | Nombre de la empresa, días de auto-cierre, ventana de reapertura, escalamiento de urgentes, widget e IA | admin |
 | PATCH | `/settings` | Editar cualquiera de esos campos (la ventana no puede superar el auto-cierre) | admin |
 | GET | `/health` | Estado del servicio y de la DB | Público |
 | GET | `/docs` | Swagger UI | Público (o solo en dev) |
@@ -1175,7 +1228,7 @@ internet ─ 80/443 ─ │ portfolio-caddy ─┬─ soporte-web:3000          
 |---|---|
 | `~/portfolio/secrets.env` | Compartido (ya existe): `ACME_EMAIL` y credenciales de R2 para backups (`BACKUP_BUCKET`, `AWS_*`) |
 | `~/portfolio/infra/.env` | Compartido (ya existe): `PORTFOLIO_DIR`, `POSTGRES_PASSWORD` |
-| `~/portfolio/soporte/api.env` | Propio. Lo crea `deploy/setup-vps.sh` generando los secretos sin mostrarlos: `NODE_ENV=production`, `PORT=4000`, `DATABASE_URL` (la agrega `bootstrap-project-db.sh`), `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `WEB_ORIGIN=https://soporte.alexis-cruz.website`, `R2_*` (`R2_PREFIX=soporte`), `RESEND_API_KEY`, `MAIL_FROM` |
+| `~/portfolio/soporte/api.env` | Propio. Lo crea `deploy/setup-vps.sh` generando los secretos sin mostrarlos: `NODE_ENV=production`, `PORT=4000`, `DATABASE_URL` (la agrega `bootstrap-project-db.sh`), `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `WEB_ORIGIN=https://soporte.alexis-cruz.website`, `R2_*` (`R2_PREFIX=soporte`), `RESEND_API_KEY`, `MAIL_FROM`, `RESEND_WEBHOOK_SECRET`, `INBOUND_EMAIL_ADDRESS`, `GEMINI_API_KEY`, `GEMINI_MODEL` |
 
 **Primer deploy (manual, por SSH como `deploy`):**
 
@@ -1287,11 +1340,10 @@ Estimaciones para una persona trabajando a tiempo parcial. **MVP = Etapas 0 a 5.
 - [x] Feriados en el horario laboral.
 
 ### Etapa 7: Extras para destacar · opcional
-- [ ] Widget de chat embebible (un `<script>` que cualquier web puede pegar) que crea tickets con canal `chat`.
-- [ ] Creación de tickets por email entrante (webhook de Resend / Postmark).
-- [ ] Redis + `@socket.io/redis-adapter` + BullMQ para escalar a varias instancias.
-- [ ] Modo oscuro e i18n.
-- [ ] Sugerencia de respuesta o clasificación automática de tickets con IA.
+- [x] Widget de chat embebible (un `<script>` que cualquier web puede pegar) que crea tickets con canal `chat`.
+- [x] Creación de tickets por email entrante (webhook de Resend).
+- [x] Modo oscuro.
+- [x] Sugerencia de respuesta y clasificación automática de tickets con IA (Google Gemini, nivel gratis).
 
 ---
 
@@ -1339,6 +1391,10 @@ R2_ACCESS_KEY_ID=
 R2_SECRET_ACCESS_KEY=
 RESEND_API_KEY=
 MAIL_FROM=soporte@demo.helpdesk
+RESEND_WEBHOOK_SECRET=                 # email entrante: hacen falta esta, la dirección y RESEND_API_KEY
+INBOUND_EMAIL_ADDRESS=
+GEMINI_API_KEY=                        # Google AI Studio; vacío = sin IA
+GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
 ### Variables de entorno (`apps/web/.env.example`)

@@ -61,6 +61,9 @@ export interface ServerToClientEvents {
   'presence:changed': (payload: PresenceSignal) => void;
   'sla:warning': (payload: SlaSignal) => void;
   'sla:breached': (payload: SlaSignal) => void;
+  /** Chat widget (stage 7): something changed in the conversation, fetch it again. */
+  'widget:updated': () => void;
+  'widget:typing': (payload: { isTyping: boolean }) => void;
 }
 
 /** Answer of the events that take an acknowledgement. */
@@ -85,6 +88,8 @@ export const rooms = {
   team: (id: string) => `team:${id}`,
   ticket: (id: string) => `ticket:${id}`,
   ticketStaff: (id: string) => `ticket:${id}:staff`,
+  /** Chat widget visitors: they never join `ticket:{id}`, whose events carry staff data. */
+  widget: (ticketId: string) => `widget:${ticketId}`,
   staff: 'staff',
   anyTicket: 'tickets:any',
 } as const;

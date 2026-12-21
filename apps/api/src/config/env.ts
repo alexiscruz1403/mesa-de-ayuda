@@ -38,6 +38,18 @@ const envSchema = z.object({
   R2_SECRET_ACCESS_KEY: optional(z.string()),
   RESEND_API_KEY: optional(z.string()),
   MAIL_FROM: z.string().default('soporte@demo.helpdesk'),
+  // Tickets by email (stage 7). Both are needed, plus RESEND_API_KEY; otherwise it stays off.
+  RESEND_WEBHOOK_SECRET: optional(z.string()),
+  INBOUND_EMAIL_ADDRESS: optional(z.string().trim().toLowerCase().pipe(z.email())),
+  // Google Gemini (stage 7). Without a key there is no classification and no suggested replies.
+  GEMINI_API_KEY: optional(z.string()),
+  GEMINI_MODEL: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z
+      .string()
+      .regex(/^[a-z0-9.-]+$/i, 'GEMINI_MODEL es solo el nombre del modelo')
+      .default('gemini-3.5-flash-lite'),
+  ),
   LOG_LEVEL: optional(z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])),
 });
 

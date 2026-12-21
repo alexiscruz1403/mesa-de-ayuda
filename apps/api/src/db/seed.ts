@@ -27,7 +27,7 @@ async function main(): Promise<void> {
     await db.$transaction(
       async (tx) => {
         await tx.$executeRawUnsafe(
-          'TRUNCATE assignment_rules, sla_policies, business_hour_slots, business_hours, ticket_events, ticket_tags, tickets, tags, categories, refresh_tokens, password_reset_tokens, team_members, teams, departments, customers, companies, users CASCADE',
+          'TRUNCATE inbound_emails, assignment_rules, sla_policies, business_hour_slots, business_hours, ticket_events, ticket_tags, tickets, tags, categories, refresh_tokens, password_reset_tokens, team_members, teams, departments, customers, companies, users CASCADE',
         );
 
         await tx.setting.upsert({

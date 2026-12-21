@@ -1,7 +1,10 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
 
 /** Signs in with the one-click demo button of the login page (SPEC §9) in a fresh context. */
-async function signInAsDemo(browser: Browser, role: 'cliente' | 'agente'): Promise<Page> {
+async function signInAsDemo(
+  browser: Browser,
+  role: 'cliente' | 'agente' | 'supervisor',
+): Promise<Page> {
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto('/login');
@@ -43,4 +46,42 @@ test('a customer ticket reaches the agent and the reply shows up live in the por
 
   // The customer never reloads: the reply arrives over the socket.
   await expect(customer.getByText(reply)).toBeVisible();
+});
+
+test('a visitor chats from the widget of another site and gets the reply live', async ({
+  browser,
+}) => {
+  const stamp = Date.now().toString(36);
+  const question = `¿Tienen turno para el sábado? (e2e ${stamp})`;
+  const reply = `Sí, a las 10 queda lugar (e2e ${stamp}).`;
+
+  const site = await (await browser.newContext()).newPage();
+  await site.goto('/demo');
+  await site.getByRole('button', { name: 'Abrir el chat de soporte' }).click();
+  const chat = site.frameLocator('iframe[title="Chat de soporte"]');
+  await chat.getByLabel('Nombre').fill('Vera Visitante');
+  await chat.getByLabel('Email').fill(`vera-${stamp}@example.com`);
+  await chat.getByLabel('Mensaje').fill(question);
+  await chat.getByRole('button', { name: 'Iniciar el chat' }).click();
+  await expect(chat.getByText(question)).toBeVisible();
+  const intro = await chat.getByText(/Consulta #\d+/).textContent();
+  const number = Number(/#(\d+)/.exec(intro ?? '')?.[1]);
+
+  const agent = await signInAsDemo(browser, 'supervisor');
+  await agent.goto(`/app/tickets/${number}`);
+  await expect(agent.getByText('Email sin verificar.')).toBeVisible();
+  const composer = agent.getByLabel('Mensaje', { exact: true });
+  await composer.pressSequentially(reply.slice(0, 5));
+  await expect(chat.getByText('Te están respondiendo…')).toBeVisible();
+  await composer.fill(reply);
+  await agent.getByRole('button', { name: /^Enviar/ }).click();
+  await expect(chat.getByText(reply)).toBeVisible();
+
+  // The conversation is still there after reloading the site, and it goes both ways.
+  await site.reload();
+  await site.getByRole('button', { name: 'Abrir el chat de soporte' }).click();
+  await expect(chat.getByText(reply)).toBeVisible();
+  await chat.getByLabel('Mensaje').fill('¡Perfecto, gracias!');
+  await chat.getByRole('button', { name: 'Enviar' }).click();
+  await expect(agent.getByText('¡Perfecto, gracias!')).toBeVisible();
 });

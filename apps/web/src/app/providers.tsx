@@ -2,6 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from 'next-themes';
+import { usePathname } from 'next/navigation';
 import { type ReactNode, useState } from 'react';
 import { Toaster } from 'sonner';
 import { RealtimeProvider } from '@/components/realtime-provider';
@@ -24,6 +25,8 @@ export function Providers({ children }: { children: ReactNode }) {
         },
       }),
   );
+  // The widget lives in other people's sites with its own token: it never starts a session.
+  const isWidget = usePathname() === '/widget';
   return (
     <ThemeProvider
       attribute="data-theme"
@@ -33,11 +36,15 @@ export function Providers({ children }: { children: ReactNode }) {
       disableTransitionOnChange
     >
       <QueryClientProvider client={client}>
-        <AuthProvider>
-          <RealtimeProvider>
-            <TooltipProvider>{children}</TooltipProvider>
-          </RealtimeProvider>
-        </AuthProvider>
+        {isWidget ? (
+          children
+        ) : (
+          <AuthProvider>
+            <RealtimeProvider>
+              <TooltipProvider>{children}</TooltipProvider>
+            </RealtimeProvider>
+          </AuthProvider>
+        )}
         <Toaster position="bottom-right" visibleToasts={3} closeButton />
       </QueryClientProvider>
     </ThemeProvider>

@@ -11,6 +11,7 @@ import {
   type LucideIcon,
   PencilLine,
   Plus,
+  Sparkles,
   RefreshCw,
   RotateCcw,
   Tag,
@@ -162,6 +163,14 @@ export function describeEvent(
         icon: Star,
         text: `${actor} ${verb('calificó', 'calificaste')} la atención con ${stars(d.rating)}`,
       };
+    case 'ai_classified': {
+      const priority = d.priority as { to?: TicketPriority } | undefined;
+      const parts = [
+        refName(d.category) ? `categoría «${refName(d.category)}»` : null,
+        priority?.to ? `prioridad ${priorityLabels[priority.to]}` : null,
+      ].filter(Boolean);
+      return { icon: Sparkles, text: `La IA clasificó el ticket: ${parts.join(' y ')}` };
+    }
     default:
       return { icon: RefreshCw, text: `${actor} actualizó el ticket` };
   }

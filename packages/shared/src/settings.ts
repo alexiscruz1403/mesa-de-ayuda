@@ -6,6 +6,14 @@ export const publicSettingsSchema = z.object({
   companyName: z.string(),
   /** False when R2 is not configured: the UI hides "Adjuntar". */
   attachmentsEnabled: z.boolean(),
+  /** The chat widget accepts new conversations (stage 7). */
+  widgetEnabled: z.boolean(),
+  /** An AI key is configured in the server (stage 7). */
+  aiAvailable: z.boolean(),
+  /** The setting is on and there is a key: the composer shows «Sugerir respuesta». */
+  aiSuggestionsEnabled: z.boolean(),
+  /** Address that turns emails into tickets, or null when it is not configured. */
+  inboundEmail: z.string().nullable(),
 });
 export type PublicSettings = z.infer<typeof publicSettingsSchema>;
 
@@ -29,6 +37,12 @@ const generalFields = z.object({
   reopenWindowDays: daysSchema,
   /** An urgent ticket that breaches its SLA moves to another agent of its team (RF-42). */
   autoEscalateUrgent: z.boolean(),
+  /** Visitors can open new conversations from the chat widget (stage 7). */
+  widgetEnabled: z.boolean(),
+  /** New tickets get their category and priority from the AI, before the rules (stage 7). */
+  aiClassification: z.boolean(),
+  /** Staff can ask the AI for a draft reply (stage 7). */
+  aiSuggestions: z.boolean(),
 });
 
 /** A closed ticket cannot be reopened: the window cannot outlast the auto-close. */
@@ -58,6 +72,9 @@ export const defaultGeneralSettings: GeneralSettings = {
   autoCloseDays: DEFAULT_AUTO_CLOSE_DAYS,
   reopenWindowDays: DEFAULT_REOPEN_WINDOW_DAYS,
   autoEscalateUrgent: true,
+  widgetEnabled: true,
+  aiClassification: true,
+  aiSuggestions: true,
 };
 
 /** Keys of the `settings` table for each field. */
@@ -66,4 +83,7 @@ export const settingKeys = {
   autoCloseDays: 'auto_close_days',
   reopenWindowDays: 'reopen_window_days',
   autoEscalateUrgent: 'auto_escalate_urgent',
+  widgetEnabled: 'widget_enabled',
+  aiClassification: 'ai_classification',
+  aiSuggestions: 'ai_suggestions',
 } as const satisfies Record<keyof GeneralSettings, string>;

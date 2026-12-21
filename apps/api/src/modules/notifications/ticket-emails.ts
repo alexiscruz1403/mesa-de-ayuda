@@ -17,12 +17,35 @@ export class TicketEmails {
     private readonly mailer: Mailer,
     private readonly appUrl: string,
     private readonly logger?: Logger,
+    private readonly options: {
+      /** Link to choose a password, for customers who never had one (stage 7). */
+      accessUrl?: (customerId: string) => Promise<string>;
+      accessHours?: number;
+      /** Answers to these emails become messages of the ticket when inbound email is on. */
+      replyTo?: string;
+    } = {},
   ) {}
 
   /** Subscribes to the domain events. Call once per bus. */
   register(): void {
     this.bus.on('ticket.created', async ({ ticket }) => {
-      await this.send(ticket, (base) => ticketCreatedEmail(base));
+      const row = await this.db.ticket.findUnique({
+        where: { id: ticket.id },
+        select: { channel: true, customer: { select: { passwordHash: true, deletedAt: true } } },
+      });
+      if (!row || row.customer.deletedAt) return;
+      // Whoever wrote by email or chat has no password yet: the link lets them in.
+      const accessUrl =
+        row.customer.passwordHash === null
+          ? await this.options.accessUrl?.(ticket.customerId)
+          : undefined;
+      await this.send(ticket, (base) =>
+        ticketCreatedEmail({
+          ...base,
+          unverified: row.channel === 'chat',
+          ...(accessUrl && { url: accessUrl, accessHours: this.options.accessHours }),
+        }),
+      );
     });
     this.bus.on('ticket.resolved', async ({ ticket, actor }) => {
       // The customer closed it themselves: they already know.
@@ -54,7 +77,11 @@ export class TicketEmails {
       subject: ticket.subject,
       url: `${this.appUrl}/portal/tickets/${ticket.number}`,
     });
-    const sent = await this.mailer.send({ to: customer.email, ...email });
+    const sent = await this.mailer.send({
+      to: customer.email,
+      ...email,
+      ...(this.options.replyTo && { replyTo: this.options.replyTo }),
+    });
     if (!sent) this.logger?.warn({ ticketId: ticket.id }, 'Ticket email was not sent');
   }
 

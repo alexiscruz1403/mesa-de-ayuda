@@ -17,7 +17,11 @@
     "R2_BUCKET",
     "R2_PREFIX",
     "RESEND_API_KEY",
-    "MAIL_FROM"
+    "MAIL_FROM",
+    "RESEND_WEBHOOK_SECRET",
+    "INBOUND_EMAIL_ADDRESS",
+    "GEMINI_API_KEY",
+    "GEMINI_MODEL"
   ],
   "tasks": {
     "build": {

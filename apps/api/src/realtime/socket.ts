@@ -13,9 +13,10 @@ import type { Db } from '../db/prisma';
 import type { Actor } from '../lib/actor';
 import { AppError } from '../lib/errors';
 import type { EventBus } from '../lib/event-bus';
-import { type TokenConfig, verifyAccessToken } from '../lib/tokens';
+import { type TokenConfig, verifyAccessToken, verifyWidgetToken } from '../lib/tokens';
 import { MessagesService } from '../modules/messages/messages.service';
 import { TicketAccess } from '../modules/tickets/ticket-access';
+import { findWidgetTicket } from '../modules/widget/widget.service';
 import { PresenceService } from '../modules/users/presence.service';
 import { registerEmitter } from './emitter';
 import { PresenceTracker } from './presence';
@@ -23,6 +24,8 @@ import { PresenceTracker } from './presence';
 interface SocketData {
   actor: Actor;
   name: string;
+  /** Set for the visitors of the chat widget (stage 7): the only ticket they reach. */
+  widgetTicketId?: string;
 }
 
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, object, SocketData>;
@@ -66,6 +69,19 @@ export function createRealtime(deps: RealtimeDeps) {
 
   io.use(async (socket, next) => {
     try {
+      const widgetToken: unknown = socket.handshake.auth?.widgetToken;
+      if (typeof widgetToken === 'string' && widgetToken) {
+        const { customerId, ticketId } = verifyWidgetToken(widgetToken, deps.tokens);
+        const ticket = await findWidgetTicket(db, customerId, ticketId);
+        if (!ticket) throw new Error('unknown conversation');
+        socket.data = {
+          actor: { id: customerId, kind: 'customer', role: 'customer' },
+          name: ticket.customer.fullName,
+          widgetTicketId: ticketId,
+        };
+        next();
+        return;
+      }
       const token: unknown = socket.handshake.auth?.token;
       if (typeof token !== 'string' || !token) throw new Error('missing token');
       const payload = verifyAccessToken(token, deps.tokens);
@@ -93,6 +109,10 @@ export function createRealtime(deps: RealtimeDeps) {
     logger.error({ err: error }, 'Presence update failed');
 
   io.on('connection', (socket: AppSocket) => {
+    if (socket.data.widgetTicketId) {
+      registerWidgetHandlers(socket, socket.data.widgetTicketId);
+      return;
+    }
     registerHandlers(socket);
     void setup(socket).catch((error: unknown) => {
       logger.error({ err: error }, 'Socket connection setup failed');
@@ -122,6 +142,26 @@ export function createRealtime(deps: RealtimeDeps) {
     // Registered only once counted, so the count never goes below the open tabs.
     if (socket.disconnected) presence.disconnected(actor.id, logPresenceError);
     else socket.on('disconnect', () => presence.disconnected(actor.id, logPresenceError));
+  }
+
+  /**
+   * A widget visitor only joins the room of their conversation, which carries bare signals. The
+   * handlers of the app are never registered: no other ticket, no presence, no staff data.
+   */
+  function registerWidgetHandlers(socket: AppSocket, ticketId: string) {
+    void socket.join(rooms.widget(ticketId));
+    const typing = (isTyping: boolean) => () => {
+      io.to(rooms.ticket(ticketId)).emit('typing', {
+        ticketId,
+        authorType: 'customer',
+        id: socket.data.actor.id,
+        name: socket.data.name,
+        isTyping,
+        isInternal: false,
+      });
+    };
+    socket.on('typing:start', typing(true));
+    socket.on('typing:stop', typing(false));
   }
 
   function registerHandlers(socket: AppSocket) {
@@ -159,6 +199,9 @@ export function createRealtime(deps: RealtimeDeps) {
         isTyping,
         isInternal,
       });
+      if (actor.kind === 'staff' && !isInternal) {
+        io.to(rooms.widget(ticketId)).emit('widget:typing', { isTyping });
+      }
     };
     socket.on('typing:start', typing(true));
     socket.on('typing:stop', typing(false));

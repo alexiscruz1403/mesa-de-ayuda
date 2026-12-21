@@ -3,12 +3,15 @@ import { createServer } from 'node:http';
 import { createApp } from './app';
 import { parseEnv, readAppVersion } from './config/env';
 import { createPrisma } from './db/prisma';
+import { createAiClient } from './lib/ai';
+import { createInboundMail } from './lib/inbound-mail';
 import { createLogger } from './lib/logger';
 import { createMailer } from './lib/mailer';
 import { EventBus } from './lib/event-bus';
 import { createStorage } from './lib/storage';
 import { startJobs } from './jobs/scheduler';
 import type { AutomationService } from './modules/automation/automation.service';
+import type { InboundService } from './modules/inbound/inbound.service';
 import { runSlaCheck } from './modules/sla/sla.job';
 import { runAutoClose } from './modules/tickets/auto-close.job';
 import { createRealtime } from './realtime/socket';
@@ -25,18 +28,27 @@ async function main(): Promise<void> {
     logger.warn('RESEND_API_KEY is empty: emails are written to the log instead of being sent');
   }
 
+  const ai = createAiClient(env);
+  if (!ai) logger.warn('GEMINI_API_KEY is empty: the AI features are disabled');
+  const inboundMail = createInboundMail(env);
+  if (!inboundMail) logger.warn('Inbound email is not configured: no tickets by email');
+
   const bus = new EventBus(logger);
   let automation: AutomationService | undefined;
+  let inbound: InboundService | null = null;
   const app = createApp({
     bus,
     onServices: (services) => {
       automation = services.automation;
+      inbound = services.inbound;
     },
     env,
     logger,
     db: prisma,
     mailer,
     storage,
+    ai,
+    inboundMail,
     version: readAppVersion(),
     checkDb: async () => {
       await prisma.$queryRaw`SELECT 1`;
@@ -61,6 +73,11 @@ async function main(): Promise<void> {
         name: 'assignment-queue',
         schedule: '* * * * *',
         run: async () => automation?.drainQueue(),
+      },
+      {
+        name: 'inbound-email',
+        schedule: '* * * * *',
+        run: async () => inbound?.processPending(),
       },
       // RF-17: hourly is enough for a limit counted in days.
       { name: 'auto-close', schedule: '0 * * * *', run: () => runAutoClose(prisma, bus) },

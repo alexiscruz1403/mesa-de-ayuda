@@ -122,16 +122,44 @@ export function ticketCreatedEmail(input: {
   number: number;
   subject: string;
   url: string;
+  /** The link lets a customer without a password choose one, for these hours. */
+  accessHours?: number;
+  /**
+   * Opened from the chat widget with an email nobody verified: the text typed there stays out, so
+   * the widget cannot be used to send someone else's words to any address.
+   */
+  unverified?: boolean;
 }): Template {
+  const access = input.accessHours
+    ? {
+        action: { label: 'Elegir mi contraseña', url: input.url },
+        footnote: `El enlace vence en ${input.accessHours} horas y se puede usar una sola vez. Después podés pedir otro desde «Olvidé mi contraseña».`,
+      }
+    : { action: { label: 'Ver mi consulta', url: input.url } };
+  const how = input.accessHours
+    ? 'Elegí una contraseña para entrar al portal, seguir la conversación y sumar información.'
+    : 'Podés seguir la conversación y sumar información desde el enlace de abajo.';
+  if (input.unverified) {
+    return render({
+      company: input.company,
+      title: `Recibimos tu consulta #${input.number}`,
+      paragraphs: [
+        'Hola.',
+        `Alguien abrió una consulta desde el chat de ${input.company} con esta dirección de email. Si no fuiste vos, ignorá este mensaje.`,
+        `Te respondemos en el chat y también en el portal. ${how}`,
+      ],
+      ...access,
+    });
+  }
   return render({
     company: input.company,
     title: `Recibimos tu consulta #${input.number}`,
     paragraphs: [
       `Hola, ${input.name}.`,
       `Registramos tu consulta «${input.subject}». Un agente la va a revisar y te va a responder desde el portal.`,
-      'Te avisamos por este medio cuando quede resuelta. Mientras tanto, podés seguir la conversación y sumar información desde el enlace de abajo.',
+      `Te avisamos por este medio cuando quede resuelta. ${how}`,
     ],
-    action: { label: 'Ver mi consulta', url: input.url },
+    ...access,
   });
 }
 

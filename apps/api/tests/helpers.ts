@@ -26,12 +26,16 @@ export function testApp(overrides: Partial<AppDeps> = {}) {
       JWT_ACCESS_SECRET: env.JWT_ACCESS_SECRET,
       ACCESS_TOKEN_TTL: '15m',
       REFRESH_TOKEN_TTL: '7d',
+      MAIL_FROM: 'soporte@demo.helpdesk',
+      INBOUND_EMAIL_ADDRESS: 'ayuda@inbound.test',
     },
     logger: pino({ level: 'silent' }),
     db,
     mailer,
     checkDb: async () => true,
     storage: null,
+    ai: null,
+    inboundMail: null,
     version: '0.0.0-test',
     ...overrides,
   });
@@ -41,7 +45,7 @@ export function testApp(overrides: Partial<AppDeps> = {}) {
 /** Empties every table of the stage (the files run one after another, see vitest.config). */
 export async function resetDb(): Promise<void> {
   await db.$executeRawUnsafe(
-    'TRUNCATE csat_ratings, canned_responses, holidays, assignment_rules, sla_policies, business_hour_slots, business_hours, notifications, ticket_reads, attachments, messages, ticket_events, ticket_tags, tickets, tags, categories, refresh_tokens, password_reset_tokens, team_members, teams, departments, customers, companies, users, settings CASCADE',
+    'TRUNCATE inbound_emails, csat_ratings, canned_responses, holidays, assignment_rules, sla_policies, business_hour_slots, business_hours, notifications, ticket_reads, attachments, messages, ticket_events, ticket_tags, tickets, tags, categories, refresh_tokens, password_reset_tokens, team_members, teams, departments, customers, companies, users, settings CASCADE',
   );
 }
 
@@ -181,6 +185,11 @@ export class FakeStorage implements ObjectStorage {
 
   async head(key: string) {
     return this.objects.get(key) ?? null;
+  }
+
+  async upload(key: string, body: Uint8Array, contentType: string) {
+    assertOwnKey(this.root, key);
+    this.objects.set(key, { size: body.byteLength, contentType });
   }
 
   async delete(key: string) {

@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import type { ApiError } from '@helpdesk/shared';
+import { requireAuth } from './authenticate';
 
 const body: ApiError = {
   error: {
@@ -32,6 +33,23 @@ export function authRateLimit(
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     skipSuccessfulRequests: onlyFailures,
+    message: body,
+  });
+}
+
+/** Limit per signed-in principal, for routes after `authenticate` that cost something to serve. */
+export function userRateLimit(
+  { enabled }: RateLimitOptions,
+  limit: number,
+  windowMinutes: number,
+): RequestHandler {
+  if (!enabled) return (_req, _res, next) => next();
+  return rateLimit({
+    windowMs: windowMinutes * 60_000,
+    limit,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator: (req) => requireAuth(req).id,
     message: body,
   });
 }

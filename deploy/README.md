@@ -13,11 +13,11 @@ and boletería: everything in Docker, deployed by GitHub Actions over SSH.
 
 ## Files on the VPS (outside git, mode 600)
 
-| File                          | Content                                                                                                                                                                                                                      |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `~/portfolio/secrets.env`     | Shared: `ACME_EMAIL`, R2 credentials for backups (`BACKUP_BUCKET`, `AWS_*`)                                                                                                                                                  |
-| `~/portfolio/infra/.env`      | Shared: `PORTFOLIO_DIR`, `POSTGRES_PASSWORD`                                                                                                                                                                                 |
-| `~/portfolio/soporte/api.env` | Created by `setup-vps.sh`: JWT secrets, `WEB_ORIGIN`, `R2_*`, `RESEND_API_KEY`, `MAIL_FROM`; `DATABASE_URL` is added by the first deploy. `APP_URL` (base of email links) is optional: it defaults to the first `WEB_ORIGIN` |
+| File                          | Content                                                                                                                                                                                                                                                                                    |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `~/portfolio/secrets.env`     | Shared: `ACME_EMAIL`, R2 credentials for backups (`BACKUP_BUCKET`, `AWS_*`)                                                                                                                                                                                                                |
+| `~/portfolio/infra/.env`      | Shared: `PORTFOLIO_DIR`, `POSTGRES_PASSWORD`                                                                                                                                                                                                                                               |
+| `~/portfolio/soporte/api.env` | Created by `setup-vps.sh`: JWT secrets, `WEB_ORIGIN`, `R2_*`, `RESEND_API_KEY`, `MAIL_FROM`, `RESEND_WEBHOOK_SECRET`, `INBOUND_EMAIL_ADDRESS`, `GEMINI_*`; `DATABASE_URL` is added by the first deploy. `APP_URL` (base of email links) is optional: it defaults to the first `WEB_ORIGIN` |
 
 ## First deploy (manual, over SSH as `deploy`)
 
@@ -35,6 +35,19 @@ crontab:
 ```
 45 4 * * * bash $HOME/apps/soporte/deploy/backup.sh >> $HOME/logs/backup-soporte.log 2>&1
 ```
+
+## Optional: AI and tickets by email
+
+`setup-vps.sh` does not touch an existing `api.env`: add these variables by hand, then restart the
+API with `bash deploy/app.sh up -d api`.
+
+- **AI**: create a key in [Google AI Studio](https://aistudio.google.com) and set `GEMINI_API_KEY`.
+  On the free tier Google may use the content to improve its products.
+- **Tickets by email**: in Resend, enable receiving, either with the `…@<id>.resend.app` address or on
+  a subdomain of your own (its MX record takes over all the mail of that subdomain). Create a webhook
+  for `email.received` pointing to `${PUBLIC_URL}/api/v1/webhooks/resend`, then set
+  `RESEND_WEBHOOK_SECRET` (its signing secret) and `INBOUND_EMAIL_ADDRESS`. Received emails count
+  towards the plan's quota.
 
 ## Next deploys (GitHub Actions)
 

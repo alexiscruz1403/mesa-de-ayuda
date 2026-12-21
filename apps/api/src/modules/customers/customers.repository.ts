@@ -117,6 +117,14 @@ export class CustomersRepository {
     return this.db.company.findFirst({ where: { id, deletedAt: null }, include: companyInclude });
   }
 
+  findCompanyByDomain(domain: string) {
+    return this.db.company.findFirst({
+      where: { domain: { equals: domain, mode: 'insensitive' }, deletedAt: null },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+  }
+
   createCompany(data: Prisma.CompanyCreateInput) {
     return this.db.company.create({ data, include: companyInclude });
   }

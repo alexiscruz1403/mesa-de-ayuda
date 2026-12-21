@@ -3,12 +3,13 @@
 import {
   ATTACHMENTS_PER_MESSAGE,
   type Message,
+  type SuggestedReply,
   type TicketDetail,
   type TicketStatus,
   attachmentAccept,
 } from '@helpdesk/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Lock, Paperclip, Send } from 'lucide-react';
+import { Lock, Paperclip, Send, Sparkles } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { toast } from 'sonner';
@@ -79,6 +80,13 @@ export function MessageComposer({
       uploads.reset();
       textarea.current?.focus();
     },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+
+  const suggest = useMutation({
+    mutationFn: () =>
+      apiFetch<SuggestedReply>(`/tickets/${ticket.number}/suggest-reply`, { method: 'POST' }),
+    onSuccess: ({ body: draft }) => insertAtCursor(draft),
     onError: (error) => toast.error(errorMessage(error)),
   });
 
@@ -206,6 +214,19 @@ export function MessageComposer({
           onFiles={attach}
         />
         {isStaff ? <CannedPicker ticket={ticket} onInsert={insertAtCursor} /> : null}
+        {isStaff && !isNote && settings.data?.aiSuggestionsEnabled ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            loading={suggest.isPending}
+            title="Escribe un borrador con IA para que lo revises antes de enviarlo"
+            onClick={() => suggest.mutate()}
+          >
+            {suggest.isPending ? null : <Sparkles aria-hidden />}
+            {suggest.isPending ? 'Escribiendo…' : 'Sugerir respuesta'}
+          </Button>
+        ) : null}
         {isStaff && !isNote ? (
           <label className="flex items-center gap-2 text-[12.5px] text-ink-3">
             Al enviar:

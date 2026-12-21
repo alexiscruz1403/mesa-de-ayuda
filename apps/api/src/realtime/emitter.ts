@@ -28,6 +28,7 @@ export function registerEmitter(io: Server<object, ServerToClientEvents>, bus: E
   });
   bus.on('ticket.updated', ({ ticket, previous }) => {
     io.to(ticketAudience(ticket, previous)).emit('ticket:updated', signal(ticket));
+    io.to(rooms.widget(ticket.id)).emit('widget:updated');
   });
   bus.on('message.created', ({ ticket, message }) => {
     const room = message.isInternal ? rooms.ticketStaff(ticket.id) : rooms.ticket(ticket.id);
@@ -36,6 +37,7 @@ export function registerEmitter(io: Server<object, ServerToClientEvents>, bus: E
   bus.on('message.updated', ({ ticket, message }) => {
     const room = message.isInternal ? rooms.ticketStaff(ticket.id) : rooms.ticket(ticket.id);
     io.to(room).emit('message:updated', { ticketId: ticket.id, number: ticket.number, message });
+    if (!message.isInternal) io.to(rooms.widget(ticket.id)).emit('widget:updated');
   });
   bus.on('ticket.read', ({ ticket, receipt }) => {
     io.to(rooms.ticket(ticket.id)).emit('message:read', { ticketId: ticket.id, ...receipt });

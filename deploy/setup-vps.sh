@@ -32,6 +32,11 @@ if [[ ! -f "$API_ENV" ]]; then
     echo "# Email (Resend). Without a key the API only logs the emails:"
     echo "RESEND_API_KEY="
     echo "MAIL_FROM=soporte@alexis-cruz.website"
+    echo "# Tickets by email (Resend receiving) and AI (Google AI Studio key). Empty = off:"
+    echo "RESEND_WEBHOOK_SECRET="
+    echo "INBOUND_EMAIL_ADDRESS="
+    echo "GEMINI_API_KEY="
+    echo "GEMINI_MODEL=gemini-3.5-flash-lite"
   } > "$API_ENV"
   echo "✓ Created $API_ENV (DATABASE_URL is added on the first deploy)"
 fi

@@ -32,6 +32,9 @@ The login page has one-click buttons for each role. The demo data is reseeded pe
 Open the customer and the agent in two browser windows (one of them private) to watch messages,
 typing indicators and status changes arrive live.
 
+To try the chat widget as a visitor, open the [sample site](https://soporte.alexis-cruz.website/demo)
+and answer from the console as the supervisor.
+
 ## Features
 
 - **Customer portal**: open tickets with attachments, follow the conversation live, mark a ticket
@@ -44,6 +47,12 @@ typing indicators and status changes arrive live.
 - **SLA**: first-response and resolution targets per priority, measured in business minutes
   (the configured business hours), paused while waiting on the customer; a job flags tickets at risk
   and breached ones and notifies the assignee and supervisors.
+- **Chat widget**: any site adds it with one `<script>`; visitors chat live and each conversation is
+  a ticket. Typed emails are unverified, so the console flags them.
+- **Tickets by email**: a message to the support address opens a ticket with its attachments, and
+  writing again in the thread adds to it. Automatic replies and lists are ignored.
+- **AI (Google Gemini)**: classifies new tickets before the routing rules run, and drafts a reply
+  the agent reviews before sending.
 - **Notifications**: in-app notifications in real time; emails only for ticket created, ticket
   resolved and password reset (replies are announced in-app, so long threads don't flood inboxes).
 - **Dashboard**: created vs. resolved, first-response and resolution times, SLA compliance against
@@ -76,7 +85,9 @@ flowchart LR
   Jobs[node-cron jobs<br/>SLA check, assignment queue]
   DB[(PostgreSQL<br/>Prisma)]
   R2[(Cloudflare R2<br/>attachments)]
-  Mail[Resend<br/>emails]
+  Mail[Resend<br/>emails in and out]
+  AI[Google Gemini]
+  Site[Any site<br/>widget.js]
 
   Portal & Console -->|HTTPS| Caddy
   Caddy -->|pages| Web
@@ -86,6 +97,9 @@ flowchart LR
   API --> DB
   API -->|presigned URLs| R2
   API --> Mail
+  Mail -->|signed webhook| API
+  API --> AI
+  Site -->|iframe /widget| Caddy
   Portal & Console -.->|upload / download| R2
 ```
 
@@ -131,6 +145,16 @@ UPDATE`, so two tickets arriving at the same time never read the same round-robi
   projects; every key lives under `soporte/{env}/…` and uploads use presigned URLs, so files never
   pass through the API.
 
+- **A widget token opens one ticket.** Anyone can type someone else's email in the chat, so the token
+  works for that conversation only, the rest of the API rejects it, and answers never include stored
+  customer data. The widget runs in an iframe on the API's origin, so CORS stays closed.
+- **Webhooks are stored first.** The inbound email webhook checks the signature, saves a row and
+  answers; the work happens later with retries, and closing the row in the ticket's transaction keeps
+  a repeated event from opening two tickets.
+- **AI never blocks a ticket.** If Gemini fails, runs out of quota or takes over 6 seconds, the ticket
+  is created unclassified. Google may use free-tier content to improve its products, so names,
+  companies and internal notes are never sent, and emails and long numbers are masked.
+
 ## Local setup
 
 Requirements: Node.js 22, pnpm 9 and Docker.
@@ -147,6 +171,8 @@ pnpm dev                                    # web on http://localhost:3002, API 
 
 API docs run locally at <http://localhost:4002/api/v1/docs>. Without `RESEND_API_KEY` emails are
 written to the API log; without R2 credentials attachments are disabled.
+AI needs `GEMINI_API_KEY`; tickets by email need `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` and
+`INBOUND_EMAIL_ADDRESS` (see [`deploy/README.md`](deploy/README.md)). Without them those features stay off.
 
 | Script            | What it does                                                          |
 | ----------------- | --------------------------------------------------------------------- |
@@ -169,7 +195,8 @@ Run `pnpm --filter @helpdesk/e2e exec playwright install chromium` once before t
 - **Unit and integration tests** (Vitest): business-time and SLA calculations, permissions,
   assignment, and the API endpoints against a real PostgreSQL database.
 - **End-to-end** (Playwright): the customer opens a ticket in the portal, the agent replies from the
-  console, and the reply reaches the portal live without a reload.
+  console, and the reply reaches the portal live without a reload; a visitor does the same from the
+  chat widget.
 - **GitHub Actions**: format, lint, typecheck, tests and build on every pull request; the E2E job
   seeds a database and runs against the production builds; pushes to `main` deploy to the VPS.
 

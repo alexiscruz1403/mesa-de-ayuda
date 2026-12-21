@@ -28,6 +28,9 @@ describe('General settings (RF-52)', () => {
       autoCloseDays: 7,
       reopenWindowDays: 7,
       autoEscalateUrgent: true,
+      widgetEnabled: true,
+      aiClassification: true,
+      aiSuggestions: true,
     });
 
     await request(app)
