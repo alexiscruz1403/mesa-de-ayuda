@@ -212,10 +212,24 @@ describe('GET /reports/tickets-over-time', () => {
       .expect(200);
     const points = res.body.map((p: unknown) => ticketsOverTimePointSchema.parse(p));
     expect(points).toEqual([
-      { date: '2026-03-01', created: 1, resolved: 1, slaCompliance: 1 },
-      { date: '2026-03-02', created: 1, resolved: 1, slaCompliance: 0 },
-      { date: '2026-03-03', created: 1, resolved: 0, slaCompliance: null },
-      { date: '2026-03-04', created: 0, resolved: 0, slaCompliance: null },
+      { date: '2026-03-01', created: 1, resolved: 1, slaMet: 1, slaBreached: 0, slaCompliance: 1 },
+      { date: '2026-03-02', created: 1, resolved: 1, slaMet: 0, slaBreached: 1, slaCompliance: 0 },
+      {
+        date: '2026-03-03',
+        created: 1,
+        resolved: 0,
+        slaMet: 0,
+        slaBreached: 0,
+        slaCompliance: null,
+      },
+      {
+        date: '2026-03-04',
+        created: 0,
+        resolved: 0,
+        slaMet: 0,
+        slaBreached: 0,
+        slaCompliance: null,
+      },
     ]);
   });
 
@@ -233,6 +247,15 @@ describe('GET /reports/tickets-over-time', () => {
       ).body.map((p: { created: number }) => p.created);
     expect(await get('UTC')).toEqual([0, 1]);
     expect(await get('America/Argentina/Buenos_Aires')).toEqual([1, 0]);
+  });
+
+  it('falls back to the default zone for legacy names the database does not know', async () => {
+    const supervisor = await signedIn(app, 'supervisor');
+    // Chrome reports Buenos Aires with its legacy name; Intl accepts it, tzdata may not.
+    await request(app)
+      .get(`${api}/reports/tickets-over-time?from=2026-03-01&to=2026-03-02&tz=America/Buenos_Aires`)
+      .set('Authorization', supervisor.auth)
+      .expect(200);
   });
 
   it('is only for supervisors and admins', async () => {

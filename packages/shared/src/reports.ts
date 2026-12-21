@@ -85,6 +85,9 @@ export const ticketsOverTimePointSchema = z.object({
   date: z.string(),
   created: z.number().int(),
   resolved: z.number().int(),
+  /** Resolution SLA of the tickets created that day (met / breached), to roll up longer windows. */
+  slaMet: z.number().int(),
+  slaBreached: z.number().int(),
   slaCompliance: rateSchema,
 });
 export type TicketsOverTimePoint = z.infer<typeof ticketsOverTimePointSchema>;

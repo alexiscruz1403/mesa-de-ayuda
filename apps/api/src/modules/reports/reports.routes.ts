@@ -12,21 +12,23 @@ import type { ReportsService } from './reports.service';
 export function reportsRoutes(service: ReportsService, authenticate: RequestHandler): Router {
   const router = Router();
   const query = validate({ query: reportQuerySchema });
+  const zone = (req: Parameters<RequestHandler>[0]) =>
+    service.withKnownZone(req.query as unknown as ReportQuery);
   const global = authorize('reports:read', 'reports:read:any');
 
   router.use('/reports', authenticate, staffOnly, authorize('reports:read'));
 
   router.get('/reports/overview', query, async (req, res) => {
-    res.json(await service.overview(requireAuth(req), req.query as unknown as ReportQuery));
+    res.json(await service.overview(requireAuth(req), await zone(req)));
   });
   router.get('/reports/tickets-over-time', global, query, async (req, res) => {
-    res.json(await service.ticketsOverTime(req.query as unknown as ReportQuery));
+    res.json(await service.ticketsOverTime(await zone(req)));
   });
   router.get('/reports/agents', global, query, async (req, res) => {
-    res.json(await service.agents(req.query as unknown as ReportQuery));
+    res.json(await service.agents(await zone(req)));
   });
   router.get('/reports/sla', global, query, async (req, res) => {
-    res.json(await service.sla(req.query as unknown as ReportQuery));
+    res.json(await service.sla(await zone(req)));
   });
 
   return router;

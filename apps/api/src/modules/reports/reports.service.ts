@@ -2,6 +2,7 @@ import {
   type AgentReportRow,
   type ReportMetrics,
   type ReportOverview,
+  REPORT_DEFAULT_TIME_ZONE,
   type ReportQuery,
   type SlaCounts,
   type SlaReport,
@@ -42,7 +43,25 @@ function toMetrics(row: MetricsRow): ReportMetrics {
  * team); an agent only their own tickets (SPEC §3 "Ver dashboard": solo sus métricas).
  */
 export class ReportsService {
+  /** Zones PostgreSQL knows, checked once each (see `withKnownZone`). */
+  private readonly zones = new Map<string, boolean>();
+
   constructor(private readonly db: Db) {}
+
+  /**
+   * Browsers may report legacy zone names (`America/Buenos_Aires`) that `Intl` accepts but the
+   * database's tzdata does not ship. Those fall back to the default zone instead of failing.
+   */
+  async withKnownZone(query: ReportQuery): Promise<ReportQuery> {
+    let known = this.zones.get(query.tz);
+    if (known === undefined) {
+      const [row] = await this.db.$queryRaw<{ known: boolean }[]>`
+        SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = ${query.tz}) AS known`;
+      known = row?.known ?? false;
+      this.zones.set(query.tz, known);
+    }
+    return known ? query : { ...query, tz: REPORT_DEFAULT_TIME_ZONE };
+  }
 
   private scope(actor: Actor, query: ReportQuery): { scope: ReportScope; ownOnly: boolean } {
     if (can(actor.role, 'reports:read:any'))
@@ -81,6 +100,8 @@ export class ReportsService {
       date: row.date,
       created: row.created,
       resolved: row.resolved,
+      slaMet: row.met,
+      slaBreached: row.breached,
       slaCompliance: rate(row.met, row.breached),
     }));
   }
