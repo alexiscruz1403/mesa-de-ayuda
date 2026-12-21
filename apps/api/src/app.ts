@@ -28,6 +28,8 @@ import { messagesRoutes } from './modules/messages/messages.routes';
 import { MessagesService } from './modules/messages/messages.service';
 import { notificationsRoutes } from './modules/notifications/notifications.routes';
 import { NotificationsService } from './modules/notifications/notifications.service';
+import { reportsRoutes } from './modules/reports/reports.routes';
+import { ReportsService } from './modules/reports/reports.service';
 import { organizationRoutes } from './modules/organization/organization.routes';
 import { OrganizationService } from './modules/organization/organization.service';
 import { settingsRoutes } from './modules/settings/settings.routes';
@@ -94,6 +96,7 @@ export function createApp(deps: AppDeps): Express {
   const messagesService = new MessagesService(deps.db, bus);
   const attachmentsService = new AttachmentsService(deps.db, deps.storage);
   const slaService = new SlaService(deps.db);
+  const reportsService = new ReportsService(deps.db);
   const notificationsService = new NotificationsService(deps.db, bus);
   notificationsService.register();
   deps.onServices?.({ automation: automationService });
@@ -123,6 +126,7 @@ export function createApp(deps: AppDeps): Express {
   api.use(catalogRoutes(catalogService, auth));
   api.use(slaRoutes(slaService, auth));
   api.use(automationRoutes(automationService, auth));
+  api.use(reportsRoutes(reportsService, auth));
   app.use(API_PREFIX, api);
 
   app.use(notFound);

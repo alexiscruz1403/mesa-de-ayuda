@@ -44,7 +44,10 @@ export const permissions = [
   'catalog:manage',
   'categories:manage',
   'canned:manage',
+  /** Own metrics (agents) or, with `reports:read:any`, the whole operation. */
   'reports:read',
+  /** Global reports: every team and agent (SPEC §3 "Ver dashboard"). */
+  'reports:read:any',
   'reports:export',
   'settings:manage',
 ] as const;
@@ -84,6 +87,7 @@ export const rolePermissions: Record<Role, readonly Permission[]> = {
     'sla:manage',
     'rules:manage',
     'catalog:manage',
+    'reports:read:any',
     'reports:export',
   ],
   agent: [...staffCommon, 'tickets:read:team', 'tickets:assign'],
