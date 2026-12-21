@@ -11,6 +11,7 @@ export * from './organization.js';
 export * from './pagination.js';
 export * from './permissions.js';
 export * from './realtime.js';
+export * from './reports.js';
 export * from './settings.js';
 export * from './sla.js';
 export * from './tickets.js';

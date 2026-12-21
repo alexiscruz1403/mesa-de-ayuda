@@ -9,6 +9,7 @@ import type { Db } from './db/prisma';
 import type { Mailer } from './lib/mailer';
 import { EventBus } from './lib/event-bus';
 import type { ObjectStorage } from './lib/storage';
+import { docsRoutes } from './docs/docs.routes';
 import { authRateLimit } from './middlewares/rate-limit';
 import { authenticate } from './middlewares/authenticate';
 import { errorHandler, notFound } from './middlewares/error-handler';
@@ -28,6 +29,9 @@ import { messagesRoutes } from './modules/messages/messages.routes';
 import { MessagesService } from './modules/messages/messages.service';
 import { notificationsRoutes } from './modules/notifications/notifications.routes';
 import { NotificationsService } from './modules/notifications/notifications.service';
+import { reportsRoutes } from './modules/reports/reports.routes';
+import { ReportsService } from './modules/reports/reports.service';
+import { TicketEmails } from './modules/notifications/ticket-emails';
 import { organizationRoutes } from './modules/organization/organization.routes';
 import { OrganizationService } from './modules/organization/organization.service';
 import { settingsRoutes } from './modules/settings/settings.routes';
@@ -94,13 +98,16 @@ export function createApp(deps: AppDeps): Express {
   const messagesService = new MessagesService(deps.db, bus);
   const attachmentsService = new AttachmentsService(deps.db, deps.storage);
   const slaService = new SlaService(deps.db);
+  const reportsService = new ReportsService(deps.db);
   const notificationsService = new NotificationsService(deps.db, bus);
   notificationsService.register();
+  new TicketEmails(deps.db, bus, deps.mailer, env.APP_URL, deps.logger).register();
   deps.onServices?.({ automation: automationService });
   const auth = authenticate(env);
   const rateLimit = env.NODE_ENV !== 'test';
 
   const api = express.Router();
+  api.use(docsRoutes(deps.version));
   api.use(healthRoutes({ checkDb: deps.checkDb, version: deps.version }));
   api.use(
     authRoutes({
@@ -123,6 +130,7 @@ export function createApp(deps: AppDeps): Express {
   api.use(catalogRoutes(catalogService, auth));
   api.use(slaRoutes(slaService, auth));
   api.use(automationRoutes(automationService, auth));
+  api.use(reportsRoutes(reportsService, auth));
   app.use(API_PREFIX, api);
 
   app.use(notFound);

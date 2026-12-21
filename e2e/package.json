@@ -1,0 +1,15 @@
+{
+  "name": "@helpdesk/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:e2e": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@helpdesk/config": "workspace:*",
+    "@types/node": "22.20.7"
+  }
+}

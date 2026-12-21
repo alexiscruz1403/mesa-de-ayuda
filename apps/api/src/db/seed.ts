@@ -1,16 +1,18 @@
 import 'dotenv/config';
+import { randomUUID } from 'node:crypto';
 import { fakerES as faker } from '@faker-js/faker';
 import { parseEnv } from '../config/env';
+import type { Prisma } from '../generated/prisma/client';
 import { hashPassword } from '../lib/password';
 import type { Calendar } from '../modules/sla/business-time';
 import { type PolicyLike, onCreate, stateAt } from '../modules/sla/sla.calc';
 import { createPrisma } from './prisma';
 
 /**
- * Demo data (SPEC §8 stages 1 to 4, §9): 1 admin, 1 supervisor, 4 agents, 2 departments, 3 teams,
- * 20 customers, a few companies, categories, tags, business hours, SLA policies, assignment rules
- * and ~60 tickets with their activity history and SLA. Idempotent: empties the stage tables and
- * loads them again.
+ * Demo data (SPEC §8, §9): 1 admin, 1 supervisor, 4 agents, 2 departments, 3 teams, 20 customers,
+ * a few companies, categories, tags, business hours, SLA policies, assignment rules and ~800
+ * tickets over the last 90 days with their activity history, conversation and SLA, so the
+ * dashboard has real-looking numbers. Idempotent: empties the tables and loads them again.
  * Run with `pnpm db:seed` (or `prisma db seed`).
  */
 const DEMO_PASSWORD = 'Demo1234!';
@@ -22,130 +24,142 @@ async function main(): Promise<void> {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
 
   try {
-    await db.$transaction(async (tx) => {
-      await tx.$executeRawUnsafe(
-        'TRUNCATE assignment_rules, sla_policies, business_hour_slots, business_hours, ticket_events, ticket_tags, tickets, tags, categories, refresh_tokens, password_reset_tokens, team_members, teams, departments, customers, companies, users CASCADE',
-      );
+    await db.$transaction(
+      async (tx) => {
+        await tx.$executeRawUnsafe(
+          'TRUNCATE assignment_rules, sla_policies, business_hour_slots, business_hours, ticket_events, ticket_tags, tickets, tags, categories, refresh_tokens, password_reset_tokens, team_members, teams, departments, customers, companies, users CASCADE',
+        );
 
-      await tx.setting.upsert({
-        where: { key: 'company_name' },
-        create: { key: 'company_name', value: 'HelpDesk Demo' },
-        update: {},
-      });
-      await tx.setting.upsert({
-        where: { key: 'reopen_window_days' },
-        create: { key: 'reopen_window_days', value: 7 },
-        update: {},
-      });
-      // Numbers start again at #1001 on every reload of the demo.
-      await tx.$executeRawUnsafe('ALTER SEQUENCE tickets_number_seq RESTART WITH 1001');
+        await tx.setting.upsert({
+          where: { key: 'company_name' },
+          create: { key: 'company_name', value: 'HelpDesk Demo' },
+          update: {},
+        });
+        await tx.setting.upsert({
+          where: { key: 'reopen_window_days' },
+          create: { key: 'reopen_window_days', value: 7 },
+          update: {},
+        });
+        // Numbers start again at #1001 on every reload of the demo.
+        await tx.$executeRawUnsafe('ALTER SEQUENCE tickets_number_seq RESTART WITH 1001');
 
-      const staff = async (
-        email: string,
-        fullName: string,
-        role: 'admin' | 'supervisor' | 'agent',
-      ) => tx.user.create({ data: { email, fullName, role, passwordHash, maxActiveTickets: 10 } });
+        const staff = async (
+          email: string,
+          fullName: string,
+          role: 'admin' | 'supervisor' | 'agent',
+        ) =>
+          tx.user.create({ data: { email, fullName, role, passwordHash, maxActiveTickets: 10 } });
 
-      await staff('admin@demo.helpdesk', 'Valeria Admin', 'admin');
-      const supervisor = await staff('supervisor@demo.helpdesk', 'Martín Supervisor', 'supervisor');
-      const agents = [
-        await staff('agente@demo.helpdesk', 'Lucía Fernández', 'agent'),
-        await staff('agente2@demo.helpdesk', 'Diego Romero', 'agent'),
-        await staff('agente3@demo.helpdesk', 'Sofía Herrera', 'agent'),
-        await staff('agente4@demo.helpdesk', 'Tomás Medina', 'agent'),
-      ] as const;
+        await staff('admin@demo.helpdesk', 'Valeria Admin', 'admin');
+        const supervisor = await staff(
+          'supervisor@demo.helpdesk',
+          'Martín Supervisor',
+          'supervisor',
+        );
+        const agents = [
+          await staff('agente@demo.helpdesk', 'Lucía Fernández', 'agent'),
+          await staff('agente2@demo.helpdesk', 'Diego Romero', 'agent'),
+          await staff('agente3@demo.helpdesk', 'Sofía Herrera', 'agent'),
+          await staff('agente4@demo.helpdesk', 'Tomás Medina', 'agent'),
+        ] as const;
 
-      const support = await tx.department.create({
-        data: { name: 'Soporte técnico', description: 'Problemas de uso, errores y configuración' },
-      });
-      const billing = await tx.department.create({
-        data: { name: 'Facturación', description: 'Pagos, facturas y planes' },
-      });
-
-      const team = (
-        departmentId: string,
-        name: string,
-        assignStrategy: 'round_robin' | 'least_loaded',
-      ) => tx.team.create({ data: { departmentId, name, assignStrategy } });
-      const level1 = await team(support.id, 'Nivel 1', 'round_robin');
-      const level2 = await team(support.id, 'Nivel 2', 'least_loaded');
-      const payments = await team(billing.id, 'Cobranzas', 'round_robin');
-
-      // The supervisor leads the three teams; the demo agent works in Nivel 1 and Cobranzas.
-      await tx.teamMember.createMany({
-        data: [
-          ...[level1, level2, payments].map((t) => ({
-            teamId: t.id,
-            userId: supervisor.id,
-            isLead: true,
-          })),
-          { teamId: level1.id, userId: agents[0].id },
-          { teamId: level1.id, userId: agents[1].id },
-          { teamId: level2.id, userId: agents[2].id },
-          { teamId: level2.id, userId: agents[1].id },
-          { teamId: payments.id, userId: agents[3].id },
-          { teamId: payments.id, userId: agents[0].id },
-        ],
-      });
-
-      const companies = await Promise.all(
-        [
-          ['Acme Logística', 'acmelogistica.com'],
-          ['Panadería La Espiga', 'laespiga.com.ar'],
-          ['Estudio Contable Ríos', 'estudiorios.com'],
-          ['Tienda Nube Sur', 'nubesur.com'],
-        ].map(([name, domain]) => tx.company.create({ data: { name: name!, domain: domain! } })),
-      );
-
-      const demoCustomer = await tx.customer.create({
-        data: {
-          email: 'cliente@demo.helpdesk',
-          fullName: 'Carolina Cliente',
-          phone: '+54 11 5555-0101',
-          passwordHash,
-          companyId: companies[0]!.id,
-          notes: 'Cliente de demostración: prefiere respuestas por la tarde.',
-        },
-      });
-
-      for (let i = 0; i < 19; i++) {
-        const firstName = faker.person.firstName();
-        const lastName = faker.person.lastName();
-        const company = i % 3 === 0 ? undefined : companies[i % companies.length];
-        const email = faker.internet
-          .email({ firstName, lastName, provider: company?.domain ?? 'correo.example' })
-          .toLowerCase();
-        await tx.customer.create({
+        const support = await tx.department.create({
           data: {
-            email,
-            fullName: `${firstName} ${lastName}`,
-            phone: faker.helpers.maybe(() => faker.phone.number({ style: 'international' }), {
-              probability: 0.7,
-            }),
-            companyId: company?.id,
-            // About half registered in the portal; the rest were created by an agent.
-            passwordHash: i % 2 === 0 ? passwordHash : null,
+            name: 'Soporte técnico',
+            description: 'Problemas de uso, errores y configuración',
           },
         });
-      }
+        const billing = await tx.department.create({
+          data: { name: 'Facturación', description: 'Pagos, facturas y planes' },
+        });
 
-      const policies = await seedSla(tx);
+        const team = (
+          departmentId: string,
+          name: string,
+          assignStrategy: 'round_robin' | 'least_loaded',
+        ) => tx.team.create({ data: { departmentId, name, assignStrategy } });
+        const level1 = await team(support.id, 'Nivel 1', 'round_robin');
+        const level2 = await team(support.id, 'Nivel 2', 'least_loaded');
+        const payments = await team(billing.id, 'Cobranzas', 'round_robin');
 
-      await seedTickets(tx, {
-        policies,
-        demoCustomerId: demoCustomer.id,
-        supervisorId: supervisor.id,
-        agents: agents.map((a) => ({ id: a.id, fullName: a.fullName })),
-        departments: { support, billing },
-        teams: { level1, level2, payments },
-      });
+        // The supervisor leads the three teams; the demo agent works in Nivel 1 and Cobranzas.
+        await tx.teamMember.createMany({
+          data: [
+            ...[level1, level2, payments].map((t) => ({
+              teamId: t.id,
+              userId: supervisor.id,
+              isLead: true,
+            })),
+            { teamId: level1.id, userId: agents[0].id },
+            { teamId: level1.id, userId: agents[1].id },
+            { teamId: level2.id, userId: agents[2].id },
+            { teamId: level2.id, userId: agents[1].id },
+            { teamId: payments.id, userId: agents[3].id },
+            { teamId: payments.id, userId: agents[0].id },
+          ],
+        });
 
-      await seedRules(tx, {
-        companyId: companies[0]!.id,
-        billingId: billing.id,
-        teams: { level1, level2, payments },
-      });
-    });
+        const companies = await Promise.all(
+          [
+            ['Acme Logística', 'acmelogistica.com'],
+            ['Panadería La Espiga', 'laespiga.com.ar'],
+            ['Estudio Contable Ríos', 'estudiorios.com'],
+            ['Tienda Nube Sur', 'nubesur.com'],
+          ].map(([name, domain]) => tx.company.create({ data: { name: name!, domain: domain! } })),
+        );
+
+        const demoCustomer = await tx.customer.create({
+          data: {
+            email: 'cliente@demo.helpdesk',
+            fullName: 'Carolina Cliente',
+            phone: '+54 11 5555-0101',
+            passwordHash,
+            companyId: companies[0]!.id,
+            notes: 'Cliente de demostración: prefiere respuestas por la tarde.',
+          },
+        });
+
+        for (let i = 0; i < 19; i++) {
+          const firstName = faker.person.firstName();
+          const lastName = faker.person.lastName();
+          const company = i % 3 === 0 ? undefined : companies[i % companies.length];
+          const email = faker.internet
+            .email({ firstName, lastName, provider: company?.domain ?? 'correo.example' })
+            .toLowerCase();
+          await tx.customer.create({
+            data: {
+              email,
+              fullName: `${firstName} ${lastName}`,
+              phone: faker.helpers.maybe(() => faker.phone.number({ style: 'international' }), {
+                probability: 0.7,
+              }),
+              companyId: company?.id,
+              // About half registered in the portal; the rest were created by an agent.
+              passwordHash: i % 2 === 0 ? passwordHash : null,
+            },
+          });
+        }
+
+        const policies = await seedSla(tx);
+
+        await seedTickets(tx, {
+          policies,
+          demoCustomerId: demoCustomer.id,
+          supervisorId: supervisor.id,
+          agents: agents.map((a) => ({ id: a.id, fullName: a.fullName })),
+          departments: { support, billing },
+          teams: { level1, level2, payments },
+        });
+
+        await seedRules(tx, {
+          companyId: companies[0]!.id,
+          billingId: billing.id,
+          teams: { level1, level2, payments },
+        });
+      },
+      // ~800 tickets with their history take a few seconds more than Prisma's default 5 s.
+      { timeout: 120_000, maxWait: 10_000 },
+    );
 
     console.log('Seed loaded. Demo password for every account:', DEMO_PASSWORD);
   } finally {
@@ -325,12 +339,124 @@ const descriptions = [
   '¿Me pueden indicar los pasos? No encuentro la opción en la configuración.',
 ];
 
-const HOUR = 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+/** Days of history: enough for the 90-day view of the dashboard. */
+const HISTORY_DAYS = 90;
+/** Buenos Aires is UTC-3 all year (no daylight saving). */
+const LOCAL_OFFSET = 3 * HOUR;
+
+const firstReplies = [
+  'Hola, gracias por escribirnos. Ya estamos revisando el caso y te escribimos en cuanto tengamos novedades.',
+  'Hola, ¿nos podés indicar desde qué dispositivo y navegador lo estás intentando?',
+  'Gracias por el detalle. Pudimos reproducir el problema y lo estamos analizando con el equipo.',
+  'Hola, lo vemos enseguida. ¿Te pasa también desde la app o solo desde la web?',
+];
+const customerFollowUps = [
+  'Desde Chrome en la computadora del trabajo. Probé también en el celular y pasa lo mismo.',
+  'Gracias. Les dejo el número de operación por si sirve.',
+  'Sigue pasando, ¿hay alguna novedad?',
+  'Perfecto, quedo atento.',
+];
+const closingReplies = [
+  'Listo, ya quedó corregido. Probá de nuevo y avisanos si vuelve a pasar.',
+  'Te generamos el comprobante nuevamente y ya está disponible en tu cuenta.',
+  'Aplicamos el cambio que pediste. Cualquier otra consulta, quedamos a disposición.',
+  'Era un problema de configuración y ya lo ajustamos. ¡Gracias por avisarnos!',
+];
+const waitingReplies = [
+  '¿Nos podrías mandar una captura de pantalla del error para seguir revisando?',
+  'Lo escalamos al proveedor de pagos y estamos esperando su respuesta.',
+  '¿Podés confirmarnos el CUIT con el que querés la factura?',
+];
+
+type Status = 'new' | 'open' | 'pending' | 'on_hold' | 'resolved' | 'closed';
+type Priority = 'low' | 'medium' | 'high' | 'urgent';
+type EventRow = {
+  ticketId: string;
+  type: string;
+  data: object;
+  createdAt: Date;
+  actorType: 'user' | 'customer' | 'system';
+  actorUserId?: string;
+  actorCustomerId?: string;
+};
+type MessageRow = {
+  ticketId: string;
+  authorType: 'user' | 'customer';
+  authorUserId?: string;
+  authorCustomerId?: string;
+  body: string;
+  createdAt: Date;
+};
+
+/** The status a ticket of this age most likely has today: old work is done, new work is not. */
+function statusForAge(ageHours: number): Status {
+  const pick = (weights: [Status, number][]) =>
+    faker.helpers.weightedArrayElement(weights.map(([value, weight]) => ({ value, weight })));
+  if (ageHours < 24) {
+    return pick([
+      ['new', 30],
+      ['open', 45],
+      ['pending', 15],
+      ['resolved', 10],
+    ]);
+  }
+  if (ageHours < 72) {
+    return pick([
+      ['new', 6],
+      ['open', 34],
+      ['pending', 20],
+      ['on_hold', 8],
+      ['resolved', 32],
+    ]);
+  }
+  if (ageHours < 14 * 24) {
+    return pick([
+      ['open', 8],
+      ['pending', 8],
+      ['on_hold', 4],
+      ['resolved', 45],
+      ['closed', 35],
+    ]);
+  }
+  return pick([
+    ['open', 1],
+    ['on_hold', 1],
+    ['resolved', 8],
+    ['closed', 90],
+  ]);
+}
+
+/** Tickets per day: fewer on weekends, a slow upward trend and some noise. */
+function ticketsOnDay(weekday: number, daysAgo: number): number {
+  const trend = 0.8 + 0.4 * (1 - daysAgo / HISTORY_DAYS);
+  const base = weekday === 0 || weekday === 6 ? 3 : 12;
+  return Math.max(0, Math.round(base * trend + faker.number.float({ min: -2, max: 2 })));
+}
+
+/** Local hour of creation: office hours on weekdays, the afternoon on weekends. */
+function hourOfDay(weekday: number): number {
+  if (weekday === 0 || weekday === 6) return faker.number.float({ min: 10, max: 20 });
+  return faker.datatype.boolean(0.8)
+    ? faker.number.float({ min: 9, max: 19 })
+    : faker.number.float({ min: 7, max: 23 });
+}
+
+/** A moment between two dates (`share` from 0 to 1). */
+const between = (from: number, to: number, min = 0.05, max = 0.95) =>
+  from + (to - from) * faker.number.float({ min, max });
+
+async function insertInBatches<T>(rows: T[], insert: (batch: T[]) => Promise<unknown>) {
+  for (let i = 0; i < rows.length; i += 500) await insert(rows.slice(i, i + 500));
+}
 
 /**
- * ~60 tickets over the last 30 days with coherent activity: created → team and assignee →
- * status changes. The demo customer gets a handful and the demo agent has work in Nivel 1 and
- * Cobranzas.
+ * ~800 tickets over the last 90 days (SPEC §8 stage 5) so the dashboard looks real: weekday
+ * volume, a slow trend, first responses and resolutions that mostly meet the SLA (~88 %), and a
+ * short conversation per ticket. Recent tickets are still open; old ones are resolved or closed.
+ * The demo customer gets a handful and the demo agent has open work in Nivel 1 and Cobranzas.
  */
 async function seedTickets(tx: Tx, ctx: TicketSeedContext): Promise<void> {
   const { support, billing } = ctx.departments;
@@ -374,165 +500,242 @@ async function seedTickets(tx: Tx, ctx: TicketSeedContext): Promise<void> {
   const customers = await tx.customer.findMany({ select: { id: true }, orderBy: { email: 'asc' } });
   const others = customers.filter((c) => c.id !== ctx.demoCustomerId);
   const now = Date.now();
-  const statuses = [
-    'new',
-    'open',
-    'open',
-    'pending',
-    'on_hold',
-    'resolved',
-    'resolved',
-    'closed',
-  ] as const;
-  const priorities = ['low', 'medium', 'medium', 'medium', 'high', 'high', 'urgent'] as const;
+  const latest = now - 5 * MINUTE;
+  const priorities: Priority[] = ['low', 'medium', 'medium', 'medium', 'high', 'high', 'urgent'];
   const staffActor = (id: string) => ({ actorType: 'user' as const, actorUserId: id });
 
-  for (let i = 0; i < 60; i++) {
-    const category = categories[i % categories.length]!;
+  // Creation times, oldest first, so the ticket numbers follow the calendar.
+  const local = new Date(now - LOCAL_OFFSET);
+  const times: number[] = [];
+  for (let daysAgo = HISTORY_DAYS - 1; daysAgo >= 0; daysAgo--) {
+    const day = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - daysAgo);
+    const weekday = new Date(day).getUTCDay();
+    for (let n = ticketsOnDay(weekday, daysAgo); n > 0; n--) {
+      const at = day + LOCAL_OFFSET + hourOfDay(weekday) * HOUR;
+      if (at < now - 10 * MINUTE) times.push(at);
+    }
+  }
+  times.sort((a, b) => a - b);
+
+  const tickets: Prisma.TicketCreateManyInput[] = [];
+  const ticketTags: { ticketId: string; tagId: string }[] = [];
+  const events: EventRow[] = [];
+  const messages: MessageRow[] = [];
+
+  for (const [i, createdMs] of times.entries()) {
+    const id = randomUUID();
+    const createdAt = new Date(createdMs);
+    const category = faker.helpers.arrayElement(categories);
     const department = category.defaultDepartmentId === billing.id ? billing : support;
-    const customerId = i % 12 === 0 ? ctx.demoCustomerId : faker.helpers.arrayElement(others).id;
-    const createdAt = new Date(now - faker.number.int({ min: 1, max: 30 * 24 }) * HOUR);
-    // Recent ones are still waiting for triage.
-    const recent = now - createdAt.getTime() < 6 * HOUR;
-    const status = recent && i % 2 === 0 ? 'new' : faker.helpers.arrayElement(statuses);
+    const customerId = i % 40 === 7 ? ctx.demoCustomerId : faker.helpers.arrayElement(others).id;
+    // The latest few always wait for triage, so the inbox has «Sin asignar» work at any hour.
+    const status = i >= times.length - 4 ? 'new' : statusForAge((now - createdMs) / HOUR);
     const team =
-      status === 'new' && i % 4 === 0
+      status === 'new' && faker.datatype.boolean(0.4)
         ? null
         : faker.helpers.arrayElement(teamsByDepartment[department.id]!);
     const assignee =
       team && status !== 'new' ? faker.helpers.arrayElement(members[team.id]!) : null;
-    const byStaff = i % 5 === 0;
+    const byStaff = faker.datatype.boolean(0.2);
     const channel = byStaff ? faker.helpers.arrayElement(['phone', 'email'] as const) : 'portal';
-    const ticketTags = faker.helpers.arrayElements(tags, { min: 0, max: 2 });
+    const chosenTags = faker.helpers.arrayElements(tags, { min: 0, max: 2 });
+    const priority = assignee ? faker.helpers.arrayElement(priorities) : 'medium';
+    const policy = ctx.policies[priority];
+    const due = onCreate(createdAt, policy);
+    const firstDue = due.firstResponseDueAt!.getTime();
+    const resolutionDue = due.resolutionDueAt!.getTime();
+    const ticketEvents: Omit<EventRow, 'ticketId'>[] = [];
+    const push = (event: Omit<EventRow, 'ticketId'>) => ticketEvents.push(event);
+    const say = (message: Omit<MessageRow, 'ticketId'>) =>
+      messages.push({ ticketId: id, ...message });
 
-    let at = createdAt.getTime();
-    const step = () => (at += faker.number.int({ min: 10, max: 180 }) * 60 * 1000);
-    const events: {
-      type: string;
-      data: object;
-      createdAt: Date;
-      actorType: 'user' | 'customer' | 'system';
-      actorUserId?: string;
-      actorCustomerId?: string;
-    }[] = [
-      {
-        type: 'created',
-        data: { channel, priority: 'medium' },
-        createdAt,
-        ...(byStaff
-          ? staffActor(assignee?.id ?? ctx.supervisorId)
-          : { actorType: 'customer' as const, actorCustomerId: customerId }),
-      },
-    ];
+    push({
+      type: 'created',
+      data: { channel, priority: 'medium' },
+      createdAt,
+      ...(byStaff
+        ? staffActor(assignee?.id ?? ctx.supervisorId)
+        : { actorType: 'customer' as const, actorCustomerId: customerId }),
+    });
+
+    // First response: most of them before the due date, the rest some time after it.
+    let respondedAt: number | null = null;
+    if (assignee) {
+      const onTime = faker.datatype.boolean(priority === 'urgent' ? 0.9 : 0.96);
+      respondedAt = onTime
+        ? between(createdMs, firstDue, 0.1, 0.9)
+        : firstDue + faker.number.int({ min: 10, max: 240 }) * MINUTE;
+      if (respondedAt > latest) respondedAt = between(createdMs, latest, 0.2, 0.6);
+    }
+    const triageAt = respondedAt ? between(createdMs, respondedAt, 0.1, 0.5) : createdMs + MINUTE;
     if (team) {
-      events.push({
+      push({
         type: 'team_changed',
         data: { from: null, to: { id: team.id, name: team.name }, reason: null },
-        createdAt: new Date(step()),
+        createdAt: new Date(triageAt),
         ...staffActor(ctx.supervisorId),
       });
     }
-    // The agent answers when they take the ticket: that is its first response.
-    let respondedAt: Date | null = null;
-    if (assignee) {
-      events.push({
+
+    let resolvedAt: number | null = null;
+    let closedAt: number | null = null;
+    let pausedAt: number | null = null;
+    let lastAgent: number | null = null;
+    let lastCustomer: number | null = null;
+    let final: Status = status;
+
+    if (assignee && respondedAt) {
+      push({
         type: 'assigned',
         data: { from: null, to: { id: assignee.id, name: assignee.fullName }, reason: null },
-        createdAt: new Date(step()),
+        createdAt: new Date(triageAt + MINUTE),
         ...staffActor(ctx.supervisorId),
       });
-      respondedAt = new Date(step());
-      events.push({
+      push({
         type: 'status_changed',
         data: { from: 'new', to: 'open', reason: null },
-        createdAt: respondedAt,
+        createdAt: new Date(respondedAt),
         ...staffActor(assignee.id),
       });
-    }
-    const priority = faker.helpers.arrayElement(priorities);
-    if (priority !== 'medium' && assignee) {
-      events.push({
-        type: 'priority_changed',
-        data: { from: 'medium', to: priority },
-        createdAt: new Date(step()),
-        ...staffActor(assignee.id),
+      say({
+        authorType: 'user',
+        authorUserId: assignee.id,
+        body: faker.helpers.arrayElement(firstReplies),
+        createdAt: new Date(respondedAt),
       });
+      lastAgent = respondedAt;
+      const afterReply = respondedAt + MINUTE;
+      if (priority !== 'medium') {
+        push({
+          type: 'priority_changed',
+          data: { from: 'medium', to: priority },
+          createdAt: new Date(afterReply),
+          ...staffActor(assignee.id),
+        });
+      }
+      for (const tag of chosenTags) {
+        push({
+          type: 'tag_added',
+          data: { tag: { id: tag.id, name: tag.name, color: tag.color } },
+          createdAt: new Date(afterReply),
+          ...staffActor(assignee.id),
+        });
+      }
+
+      if (status === 'resolved' || status === 'closed') {
+        const onTime = faker.datatype.boolean(0.95);
+        resolvedAt =
+          onTime && resolutionDue > respondedAt
+            ? between(respondedAt, resolutionDue, 0.2, 0.95)
+            : Math.max(resolutionDue, respondedAt) +
+              faker.number.int({ min: 30, max: 1440 }) * MINUTE;
+        resolvedAt = Math.min(resolvedAt, latest);
+        if (resolvedAt <= afterReply) resolvedAt = afterReply + MINUTE;
+        if (faker.datatype.boolean(0.5)) {
+          lastCustomer = between(respondedAt, resolvedAt, 0.2, 0.6);
+          say({
+            authorType: 'customer',
+            authorCustomerId: customerId,
+            body: faker.helpers.arrayElement(customerFollowUps),
+            createdAt: new Date(lastCustomer),
+          });
+        }
+        say({
+          authorType: 'user',
+          authorUserId: assignee.id,
+          body: faker.helpers.arrayElement(closingReplies),
+          createdAt: new Date(resolvedAt),
+        });
+        lastAgent = resolvedAt;
+        push({
+          type: 'status_changed',
+          data: { from: 'open', to: 'resolved', reason: null },
+          createdAt: new Date(resolvedAt),
+          ...staffActor(assignee.id),
+        });
+        if (status === 'closed') {
+          closedAt = Math.min(
+            resolvedAt + faker.number.int({ min: 1, max: 6 }) * DAY,
+            now - MINUTE,
+          );
+          if (closedAt <= resolvedAt) final = 'resolved';
+          else {
+            push({
+              type: 'status_changed',
+              data: { from: 'resolved', to: 'closed', reason: null },
+              createdAt: new Date(closedAt),
+              actorType: 'system',
+            });
+          }
+        }
+      } else if (status === 'pending' || status === 'on_hold') {
+        pausedAt = Math.min(afterReply + faker.number.int({ min: 10, max: 300 }) * MINUTE, latest);
+        if (pausedAt <= afterReply) pausedAt = afterReply + MINUTE;
+        say({
+          authorType: 'user',
+          authorUserId: assignee.id,
+          body: faker.helpers.arrayElement(waitingReplies),
+          createdAt: new Date(pausedAt),
+        });
+        lastAgent = pausedAt;
+        push({
+          type: 'status_changed',
+          data: { from: 'open', to: status, reason: null },
+          createdAt: new Date(pausedAt),
+          ...staffActor(assignee.id),
+        });
+      }
+    } else {
+      final = 'new';
+      for (const tag of chosenTags) {
+        push({
+          type: 'tag_added',
+          data: { tag: { id: tag.id, name: tag.name, color: tag.color } },
+          createdAt: new Date(createdMs + 2 * MINUTE),
+          ...staffActor(ctx.supervisorId),
+        });
+      }
     }
-    for (const tag of ticketTags) {
-      events.push({
-        type: 'tag_added',
-        data: { tag: { id: tag.id, name: tag.name, color: tag.color } },
-        createdAt: new Date(step()),
-        ...staffActor(assignee?.id ?? ctx.supervisorId),
-      });
-    }
-    let resolvedAt: Date | null = null;
-    let closedAt: Date | null = null;
-    let pausedAt: Date | null = null;
-    const path: Record<string, string[]> = {
-      new: [],
-      open: [],
-      pending: ['pending'],
-      on_hold: ['on_hold'],
-      resolved: ['resolved'],
-      closed: ['resolved', 'closed'],
-    };
-    let from = assignee ? 'open' : 'new';
-    for (const to of path[status]!) {
-      const when = new Date(Math.min(step(), now - 5 * 60 * 1000));
-      if (to === 'resolved') resolvedAt = when;
-      if (to === 'closed') closedAt = when;
-      if (to === 'pending' || to === 'on_hold') pausedAt = when;
-      events.push({
-        type: 'status_changed',
-        data: { from, to, reason: null },
-        createdAt: when,
-        ...staffActor(assignee?.id ?? ctx.supervisorId),
-      });
-      from = to;
-    }
-    const finalStatus = assignee || status === 'new' ? status : 'new';
-    const lastEvent = events.at(-1)!.createdAt;
-    const finalPriority = assignee ? priority : 'medium';
-    const sla = slaColumns(ctx.policies[finalPriority], {
+
+    const sla = slaColumns(policy, {
       createdAt,
-      respondedAt,
-      resolvedAt: finalStatus === status ? resolvedAt : null,
-      pausedAt: finalStatus === status ? pausedAt : null,
+      respondedAt: respondedAt ? new Date(respondedAt) : null,
+      resolvedAt: resolvedAt ? new Date(resolvedAt) : null,
+      pausedAt: pausedAt ? new Date(pausedAt) : null,
       now: new Date(now),
     });
-
-    await tx.ticket.create({
-      data: {
-        subject: faker.helpers.arrayElement(subjects[category.name]!),
-        description: faker.helpers.arrayElement(descriptions),
-        status: finalStatus,
-        priority: finalPriority,
-        ...sla,
-        channel,
-        customerId,
-        categoryId: category.id,
-        departmentId: department.id,
-        teamId: team?.id ?? null,
-        assigneeId: assignee?.id ?? null,
-        createdByUserId: byStaff ? (assignee?.id ?? ctx.supervisorId) : null,
-        resolvedAt: finalStatus === status ? resolvedAt : null,
-        closedAt: finalStatus === status ? closedAt : null,
-        createdAt,
-        updatedAt: lastEvent,
-        tags: { createMany: { data: ticketTags.map((tag) => ({ tagId: tag.id })) } },
-        events: {
-          createMany: {
-            // Without an assignee only the creation, team and tags are kept.
-            data: (finalStatus === status
-              ? events
-              : events.filter((e) => e.type !== 'status_changed')
-            ).map(({ data, ...event }) => ({ ...event, data })),
-          },
-        },
-      },
+    tickets.push({
+      id,
+      subject: faker.helpers.arrayElement(subjects[category.name]!),
+      description: faker.helpers.arrayElement(descriptions),
+      status: final,
+      priority,
+      ...sla,
+      channel,
+      customerId,
+      categoryId: category.id,
+      departmentId: department.id,
+      teamId: team?.id ?? null,
+      assigneeId: assignee?.id ?? null,
+      createdByUserId: byStaff ? (assignee?.id ?? ctx.supervisorId) : null,
+      resolvedAt: resolvedAt ? new Date(resolvedAt) : null,
+      closedAt: final === 'closed' && closedAt ? new Date(closedAt) : null,
+      lastAgentMessageAt: lastAgent ? new Date(lastAgent) : null,
+      lastCustomerMessageAt: lastCustomer ? new Date(lastCustomer) : null,
+      createdAt,
+      updatedAt: new Date(Math.max(...ticketEvents.map((e) => e.createdAt.getTime()))),
     });
+    ticketTags.push(...chosenTags.map((tag) => ({ ticketId: id, tagId: tag.id })));
+    events.push(...ticketEvents.map((event) => ({ ticketId: id, ...event })));
   }
+
+  await insertInBatches(tickets, (data) => tx.ticket.createMany({ data }));
+  await insertInBatches(ticketTags, (data) => tx.ticketTag.createMany({ data }));
+  await insertInBatches(events, (data) => tx.ticketEvent.createMany({ data }));
+  await insertInBatches(messages, (data) => tx.message.createMany({ data }));
+  console.log(
+    `Seeded ${tickets.length} tickets, ${events.length} events and ${messages.length} messages.`,
+  );
 }
 
 /**

@@ -29,6 +29,7 @@
     "react-dropzone": "20.2.3",
     "react-hook-form": "7.94.0",
     "react-markdown": "10.1.0",
+    "recharts": "3.11.3",
     "rehype-sanitize": "6.0.0",
     "remark-gfm": "4.0.1",
     "socket.io-client": "4.8.4",

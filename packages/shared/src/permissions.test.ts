@@ -29,6 +29,14 @@ describe('permission matrix (SPEC §3)', () => {
     expect(can('agent', 'teams:members:manage')).toBe(false);
   });
 
+  it('gives agents their own metrics and supervisors the global dashboard', () => {
+    expect(can('agent', 'reports:read')).toBe(true);
+    expect(can('agent', 'reports:read:any')).toBe(false);
+    expect(can('agent', 'reports:export')).toBe(false);
+    expect(can('supervisor', 'reports:read:any')).toBe(true);
+    expect(can('customer', 'reports:read')).toBe(false);
+  });
+
   it('keeps customers out of the console', () => {
     expect(rolePermissions.customer).toEqual(['tickets:create', 'tickets:read:own']);
     expect(can('customer', 'customers:read')).toBe(false);

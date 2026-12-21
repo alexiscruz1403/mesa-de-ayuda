@@ -168,7 +168,7 @@ Plataforma de soporte tipo "helpdesk" (inspirada en Zendesk/Freshdesk, a escala 
 
 **Notificaciones**
 - RF-49. Notificaciones dentro de la app (campana) en tiempo real.
-- RF-50. Emails transaccionales: ticket creado, nueva respuesta del agente, ticket resuelto, recuperación de contraseña.
+- RF-50. Emails transaccionales: ticket creado, ticket resuelto, recuperación de contraseña. Las respuestas no se envían por email (en conversaciones largas llenan la bandeja): las avisan el portal y las notificaciones in-app.
 
 **Administración**
 - RF-51. Gestión de usuarios del personal, roles y estado (activo/inactivo).
@@ -1265,14 +1265,14 @@ Estimaciones para una persona trabajando a tiempo parcial. **MVP = Etapas 0 a 5.
 - **Entregable:** un ticket urgente se asigna solo, muestra su cuenta regresiva y alerta al vencer.
 
 ### Etapa 5: Dashboard y publicación (MVP) · ~1,5 semanas
-- [ ] Endpoints de reportes con SQL agregado (FRT, resolución, % SLA, creados vs. resueltos, ranking de agentes).
-- [ ] Dashboard con KPIs y gráficos, filtro por fechas y equipo.
-- [ ] Emails transaccionales básicos (ticket creado, nueva respuesta, recuperar contraseña).
-- [ ] Seed grande (500 a 1000 tickets en 90 días) para que el dashboard se vea real.
-- [ ] Swagger en `/docs`.
-- [ ] Deploy en la VPS con el mismo flujo que gastronómico y boletería: `Dockerfile` (api, migrate, web), `deploy/` (compose, `soporte.caddy`, `deploy.sh`, `setup-vps.sh`, `bootstrap-project-db.sh`, `backup.sh`), base y usuario `helpdesk` en `portfolio-postgres`, cron de backups a R2 y job `deploy` por SSH en `ci.yml`.
-- [ ] README en inglés con capturas o GIF, diagrama, credenciales demo por rol y decisiones técnicas.
-- [ ] Test E2E con Playwright del flujo principal.
+- [x] Endpoints de reportes con SQL agregado (FRT, resolución, % SLA, creados vs. resueltos, ranking de agentes).
+- [x] Dashboard con KPIs y gráficos, filtro por fechas y equipo.
+- [x] Emails transaccionales básicos (ticket creado, ticket resuelto, recuperar contraseña; las respuestas se avisan in-app).
+- [x] Seed grande (500 a 1000 tickets en 90 días) para que el dashboard se vea real.
+- [x] Swagger en `/docs`.
+- [x] Deploy en la VPS con el mismo flujo que gastronómico y boletería: `Dockerfile` (api, migrate, web), `deploy/` (compose, `soporte.caddy`, `deploy.sh`, `setup-vps.sh`, `bootstrap-project-db.sh`, `backup.sh`), base y usuario `helpdesk` en `portfolio-postgres`, cron de backups a R2 y job `deploy` por SSH en `ci.yml`.
+- [x] README en inglés con capturas o GIF, diagrama, credenciales demo por rol y decisiones técnicas.
+- [x] Test E2E con Playwright del flujo principal.
 - **Entregable: MVP publicado y enlazado en el portfolio.**
 
 ### Etapa 6: Mejoras (post-MVP) · opcional

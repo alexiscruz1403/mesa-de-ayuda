@@ -32,6 +32,8 @@ export interface DomainEvents {
     /** Set only by an explicit status change (not by a reply that moves the status). */
     statusChange?: { from: TicketStatus; to: TicketStatus };
   };
+  /** The ticket moved to `resolved`, explicitly or with a reply (transactional email, RF-50). */
+  'ticket.resolved': { ticket: TicketRef; actor: Actor | null };
   'message.created': { ticket: TicketRef; message: Message; actor: Actor };
   'message.updated': { ticket: TicketRef; message: Message };
   'ticket.read': { ticket: TicketRef; receipt: ReadReceipt };
