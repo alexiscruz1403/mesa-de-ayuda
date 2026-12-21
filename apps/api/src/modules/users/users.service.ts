@@ -14,6 +14,7 @@ import { BadRequestError, ConflictError, NotFoundError } from '../../lib/errors'
 import { toPage } from '../../lib/pagination';
 import { generateTemporaryPassword, hashPassword } from '../../lib/password';
 import type { AuthService } from '../auth/auth.service';
+import type { PresenceService } from './presence.service';
 import { UsersRepository, toUserDto } from './users.repository';
 
 const emailTaken = () =>
@@ -26,6 +27,7 @@ export class UsersService {
   constructor(
     db: Db,
     private readonly auth: AuthService,
+    private readonly presence: PresenceService,
   ) {
     this.repo = new UsersRepository(db);
   }
@@ -89,7 +91,7 @@ export class UsersService {
   }
 
   async setPresence(actor: Actor, presence: PresenceStatus): Promise<User> {
-    const row = await this.repo.update(actor.id, { presence, lastSeenAt: new Date() });
-    return toUserDto(row);
+    await this.presence.set(actor.id, presence);
+    return this.get(actor.id);
   }
 }

@@ -35,6 +35,8 @@ export const permissions = [
   'tickets:update',
   'tickets:assign',
   'tickets:internal-notes',
+  // In-app notifications (stage 3)
+  'notifications:read',
   // Configuration and reports (stages 4 and 5)
   'sla:manage',
   'rules:manage',
@@ -62,6 +64,7 @@ const staffCommon: Permission[] = [
   'tickets:create',
   'tickets:update',
   'tickets:internal-notes',
+  'notifications:read',
   'canned:manage',
   'reports:read',
 ];

@@ -1,10 +1,9 @@
 'use client';
 
 import { type PresenceStatus, type User, presenceStatuses } from '@helpdesk/shared';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LogOut } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
 import { toast } from 'sonner';
 import {
   DropdownMenu,
@@ -19,6 +18,7 @@ import {
 import { apiFetch } from '@/lib/api-client';
 import { useSession } from '@/lib/auth/auth-provider';
 import { roleLabels } from '@/lib/labels';
+import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 
 export const presenceLabels: Record<PresenceStatus, string> = {
@@ -44,12 +44,18 @@ export function initials(name: string): string {
 export function AccountMenu() {
   const { user, logout } = useSession();
   const router = useRouter();
-  // The real presence (sockets) arrives in stage 3; until then the menu remembers the choice.
-  const [presence, setPresence] = useState<PresenceStatus>('offline');
+  const queryClient = useQueryClient();
+  // Real presence: the socket sets it online on connect; `presence:changed` keeps this cache fresh.
+  const me = useQuery({
+    queryKey: queryKeys.me,
+    queryFn: () => apiFetch<User>('/users/me'),
+    enabled: user?.kind === 'staff',
+  });
+  const presence: PresenceStatus = me.data?.presence ?? 'offline';
   const changePresence = useMutation({
     mutationFn: (next: PresenceStatus) =>
       apiFetch<User>('/users/me/presence', { method: 'PATCH', json: { presence: next } }),
-    onSuccess: (updated) => setPresence(updated.presence),
+    onSuccess: (updated) => queryClient.setQueryData(queryKeys.me, updated),
     onError: () => toast.error('No pudimos cambiar tu estado. Probá de nuevo.'),
   });
 

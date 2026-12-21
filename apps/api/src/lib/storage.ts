@@ -75,7 +75,17 @@ export interface StoredObject {
   contentType: string | undefined;
 }
 
-export class Storage {
+/** What the services use; tests swap in an in-memory fake. */
+export interface ObjectStorage {
+  readonly root: string;
+  key(...segments: string[]): string;
+  presignUpload(request: UploadRequest): Promise<{ url: string; headers: Record<string, string> }>;
+  presignDownload(key: string, fileName?: string, options?: { inline?: boolean }): Promise<string>;
+  head(key: string): Promise<StoredObject | null>;
+  delete(key: string): Promise<void>;
+}
+
+export class Storage implements ObjectStorage {
   constructor(
     private readonly client: S3Client,
     private readonly bucket: string,
@@ -99,13 +109,19 @@ export class Storage {
     return { url, headers: { 'Content-Type': contentType } };
   }
 
-  async presignDownload(key: string, fileName?: string): Promise<string> {
+  /** `inline` lets images preview in the page; anything else downloads. */
+  async presignDownload(
+    key: string,
+    fileName?: string,
+    options: { inline?: boolean } = {},
+  ): Promise<string> {
     assertOwnKey(this.root, key);
+    const disposition = options.inline ? 'inline' : 'attachment';
     const command = new GetObjectCommand({
       Bucket: this.bucket,
       Key: key,
       ...(fileName && {
-        ResponseContentDisposition: `attachment; filename="${sanitizeFileName(fileName)}"`,
+        ResponseContentDisposition: `${disposition}; filename="${sanitizeFileName(fileName)}"`,
       }),
     });
     return getSignedUrl(this.client, command, { expiresIn: DOWNLOAD_URL_TTL_SECONDS });

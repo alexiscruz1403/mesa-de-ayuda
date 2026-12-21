@@ -6,6 +6,7 @@ import { parseEnv } from '../src/config/env';
 import { createPrisma, type Db } from '../src/db/prisma';
 import { MemoryMailer } from '../src/lib/mailer';
 import { hashPassword } from '../src/lib/password';
+import { type ObjectStorage, type StoredObject, assertOwnKey, buildKey } from '../src/lib/storage';
 
 const env = parseEnv(process.env);
 
@@ -40,7 +41,7 @@ export function testApp(overrides: Partial<AppDeps> = {}) {
 /** Empties every table of the stage (the files run one after another, see vitest.config). */
 export async function resetDb(): Promise<void> {
   await db.$executeRawUnsafe(
-    'TRUNCATE ticket_events, ticket_tags, tickets, tags, categories, refresh_tokens, password_reset_tokens, team_members, teams, departments, customers, companies, users, settings CASCADE',
+    'TRUNCATE notifications, ticket_reads, attachments, messages, ticket_events, ticket_tags, tickets, tags, categories, refresh_tokens, password_reset_tokens, team_members, teams, departments, customers, companies, users, settings CASCADE',
   );
 }
 
@@ -153,4 +154,42 @@ export async function createTicket(data: {
     },
   });
   return { ...ticket, number: Number(ticket.number) };
+}
+
+/** In-memory stand-in for R2: tests decide what "reached the bucket" with `put()`. */
+export class FakeStorage implements ObjectStorage {
+  readonly root = 'soporte/dev';
+  readonly objects = new Map<string, StoredObject>();
+  readonly deleted: string[] = [];
+
+  key(...segments: string[]) {
+    return buildKey(this.root, ...segments);
+  }
+
+  async presignUpload({ key, contentType }: { key: string; contentType: string }) {
+    assertOwnKey(this.root, key);
+    return {
+      url: `https://r2.test/${key}?signed=upload`,
+      headers: { 'Content-Type': contentType },
+    };
+  }
+
+  async presignDownload(key: string, _fileName?: string, options: { inline?: boolean } = {}) {
+    assertOwnKey(this.root, key);
+    return `https://r2.test/${key}?signed=download&inline=${options.inline ? 1 : 0}`;
+  }
+
+  async head(key: string) {
+    return this.objects.get(key) ?? null;
+  }
+
+  async delete(key: string) {
+    this.objects.delete(key);
+    this.deleted.push(key);
+  }
+
+  /** Simulates the browser's PUT to the signed URL. */
+  put(key: string, size: number, contentType: string) {
+    this.objects.set(key, { size, contentType });
+  }
 }

@@ -9,15 +9,16 @@ import { EmptyState } from '@/components/empty-state';
 import { PageHeader } from '@/components/page-header';
 import { QueryError, RowsSkeleton } from '@/components/query-state';
 import { Button } from '@/components/ui/button';
+import { TicketConversation } from '@/components/chat/ticket-conversation';
+import { useLiveTickets } from '@/hooks/use-live-tickets';
 import { ApiRequestError, apiFetch } from '@/lib/api-client';
 import { formatDateTime, formatRelative } from '@/lib/labels';
 import { qs } from '@/lib/query-string';
 import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
-import { ActivityTimeline } from './activity-timeline';
 import { StatusBadge } from './indicators';
 import { TicketNotFound } from './ticket-not-found';
-import { ticketApi, useTicket, useTicketMutation, useTimeline } from './use-ticket';
+import { ticketApi, useTicket, useTicketMutation } from './use-ticket';
 
 type Filter = 'active' | 'done';
 const doneStatuses: TicketStatus[] = ['resolved', 'closed'];
@@ -37,6 +38,7 @@ function NewTicketButton() {
 /** RF-16: the customer's own tickets, mobile first (cards instead of a table). */
 export function PortalTicketList() {
   const [filter, setFilter] = useState<Filter>('active');
+  useLiveTickets();
   const query = {
     status: (filter === 'active' ? activeStatuses : doneStatuses).join(','),
     sort: '-updatedAt',
@@ -171,7 +173,6 @@ export function PortalTicketDetail({ number }: { number: number }) {
 }
 
 function PortalLoaded({ ticket }: { ticket: TicketDetail }) {
-  const timeline = useTimeline(ticket.number);
   const status = useTicketMutation(
     ticket.number,
     (next: TicketStatus) => ticketApi.status(ticket.number, { status: next }),
@@ -251,16 +252,7 @@ function PortalLoaded({ ticket }: { ticket: TicketDetail }) {
         )}
       </section>
 
-      <section className="rounded-lg bg-surface px-5 pt-2 pb-4 shadow-ring">
-        <h2 className="pt-2 text-[14px] font-semibold">Actividad</h2>
-        {timeline.isPending ? (
-          <RowsSkeleton rows={3} />
-        ) : timeline.isError ? (
-          <QueryError error={timeline.error} onRetry={() => void timeline.refetch()} />
-        ) : (
-          <ActivityTimeline events={timeline.data} perspective="customer" />
-        )}
-      </section>
+      <TicketConversation ticket={ticket} perspective="customer" />
     </div>
   );
 }

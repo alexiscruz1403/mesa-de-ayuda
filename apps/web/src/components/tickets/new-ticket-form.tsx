@@ -18,6 +18,7 @@ import { toast } from 'sonner';
 import type { z } from 'zod';
 import { FormError } from '@/components/auth/form-error';
 import { Segmented } from '@/components/auth/segmented';
+import { InitialFilesField, useInitialFiles } from '@/components/chat/initial-files';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
@@ -94,9 +95,13 @@ export function StaffNewTicketForm() {
   const assigneeOptions = isAgent ? members.filter((m) => m.userId === user?.id) : members;
 
   const onCreated = useCreated('/app');
+  const files = useInitialFiles();
   const create = useMutation({
-    mutationFn: (values: StaffOut) =>
-      apiFetch<TicketDetail>('/tickets', { method: 'POST', json: values }),
+    mutationFn: async (values: StaffOut) => {
+      const ticket = await apiFetch<TicketDetail>('/tickets', { method: 'POST', json: values });
+      await files.send(ticket.number);
+      return ticket;
+    },
     onSuccess: onCreated,
     onError: (error) => applyApiError(error, form.setError, staffFields),
   });
@@ -229,6 +234,7 @@ export function StaffNewTicketForm() {
             <Textarea {...props} rows={6} maxLength={10000} {...form.register('description')} />
           )}
         </Field>
+        <InitialFilesField state={files} />
         <FormError message={errors.root?.server?.message} />
         <div className="flex justify-end gap-2">
           <Button asChild variant="ghost">
@@ -255,9 +261,13 @@ export function PortalNewTicketForm() {
   });
   const { errors } = form.formState;
   const onCreated = useCreated('/portal');
+  const files = useInitialFiles();
   const create = useMutation({
-    mutationFn: (values: CustomerOut) =>
-      apiFetch<TicketDetail>('/tickets', { method: 'POST', json: values }),
+    mutationFn: async (values: CustomerOut) => {
+      const ticket = await apiFetch<TicketDetail>('/tickets', { method: 'POST', json: values });
+      await files.send(ticket.number);
+      return ticket;
+    },
     onSuccess: onCreated,
     onError: (error) =>
       applyApiError(error, form.setError, ['subject', 'description', 'categoryId']),
@@ -302,6 +312,7 @@ export function PortalNewTicketForm() {
             <Textarea {...props} rows={7} maxLength={10000} {...form.register('description')} />
           )}
         </Field>
+        <InitialFilesField state={files} />
         <FormError message={errors.root?.server?.message} />
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button asChild variant="ghost">

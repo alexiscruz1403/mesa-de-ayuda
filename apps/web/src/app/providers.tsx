@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from 'next-themes';
 import { type ReactNode, useState } from 'react';
 import { Toaster } from 'sonner';
+import { RealtimeProvider } from '@/components/realtime-provider';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ApiRequestError } from '@/lib/api-client';
 import { AuthProvider } from '@/lib/auth/auth-provider';
@@ -33,7 +34,9 @@ export function Providers({ children }: { children: ReactNode }) {
     >
       <QueryClientProvider client={client}>
         <AuthProvider>
-          <TooltipProvider>{children}</TooltipProvider>
+          <RealtimeProvider>
+            <TooltipProvider>{children}</TooltipProvider>
+          </RealtimeProvider>
         </AuthProvider>
         <Toaster position="bottom-right" visibleToasts={3} closeButton />
       </QueryClientProvider>

@@ -30,6 +30,10 @@ export class UsersController {
     res.json(await this.service.deactivate(req.params.id, requireAuth(req)));
   };
 
+  me: RequestHandler = async (req, res) => {
+    res.json(await this.service.get(requireAuth(req).id));
+  };
+
   setPresence: RequestHandler = async (req, res) => {
     const { presence } = req.body as UpdatePresenceInput;
     res.json(await this.service.setPresence(requireAuth(req), presence));

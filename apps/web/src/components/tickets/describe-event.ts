@@ -13,8 +13,7 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
-import { Fragment } from 'react';
-import { formatDay, formatTime, priorityLabels, statusLabels } from '@/lib/labels';
+import { priorityLabels, statusLabels } from '@/lib/labels';
 
 type Ref = { id: string; name: string } | null;
 type Perspective = 'staff' | 'customer';
@@ -94,54 +93,4 @@ export function describeEvent(
     default:
       return { icon: RefreshCw, text: `${actor} actualizó el ticket` };
   }
-}
-
-/** Events with day separators and mono times (DESIGN §6.8). Messages join in stage 3. */
-export function ActivityTimeline({
-  events,
-  perspective,
-}: {
-  events: TicketEvent[];
-  perspective: Perspective;
-}) {
-  return (
-    <ol className="flex flex-col" aria-label="Actividad del ticket">
-      {events.map((event, index) => {
-        const day = formatDay(event.createdAt);
-        const previous = events[index - 1];
-        const showDay = !previous || formatDay(previous.createdAt) !== day;
-        const { icon: Icon, text } = describeEvent(event, perspective);
-        const reason = typeof event.data.reason === 'string' ? event.data.reason : null;
-        return (
-          <Fragment key={event.id}>
-            {showDay ? (
-              <li
-                aria-hidden
-                className="my-3 flex items-center gap-3 text-[12px] font-medium text-ink-3 before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line"
-              >
-                {day}
-              </li>
-            ) : null}
-            <li className="flex items-start gap-2.5 py-1.5 text-[13px] text-ink-2">
-              <Icon
-                aria-hidden
-                className="mt-0.5 size-3.5 shrink-0 text-ink-3"
-                strokeWidth={1.75}
-              />
-              <span className="min-w-0 flex-1">
-                {text}
-                {reason ? <span className="block text-ink-3">Motivo: {reason}</span> : null}
-              </span>
-              <time
-                dateTime={event.createdAt}
-                className="shrink-0 font-mono text-[11.5px] text-ink-3"
-              >
-                {formatTime(event.createdAt)}
-              </time>
-            </li>
-          </Fragment>
-        );
-      })}
-    </ol>
-  );
 }

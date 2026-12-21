@@ -1,10 +1,11 @@
 'use client';
 
-import { Bell, Menu, Plus, Search, X } from 'lucide-react';
+import { Menu, Plus, Search, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { Logo } from '@/components/logo';
+import { NotificationBell } from '@/components/notifications/notification-bell';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -164,11 +165,7 @@ function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
             <span className="max-sm:sr-only">Nuevo ticket</span>
           </Link>
         </Button>
-        <Button asChild variant="ghost" size="icon" aria-label="Notificaciones">
-          <Link href="/app/notifications">
-            <Bell />
-          </Link>
-        </Button>
+        <NotificationBell />
         <ThemeToggle />
         <AccountMenu />
       </div>

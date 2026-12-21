@@ -369,3 +369,89 @@
     transform: translateY(10px) scale(0.98);
   }
 }
+
+/* Conversation (DESIGN §6.8): new messages enter with opacity, 8 px, scale and blur in 300 ms. */
+.message-in {
+  animation: message-in 300ms var(--ease-out) both;
+}
+@keyframes message-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+    filter: blur(4px);
+  }
+}
+
+/* «está escribiendo»: three dots. */
+.typing-dots > span {
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  background: currentColor;
+  animation: typing-dot 1.2s var(--ease-io) infinite;
+}
+.typing-dots > span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.typing-dots > span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes typing-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message-in,
+  .typing-dots > span {
+    animation: none;
+  }
+}
+
+/* Markdown inside messages (RNF-06: no raw HTML, sanitized). */
+.message-body > * + * {
+  margin-top: 0.5em;
+}
+.message-body a {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.message-body ul {
+  list-style: disc;
+  padding-left: 1.25em;
+}
+.message-body ol {
+  list-style: decimal;
+  padding-left: 1.25em;
+}
+.message-body code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background: var(--surface-3);
+  border-radius: 4px;
+  padding: 0.1em 0.3em;
+}
+.message-body pre {
+  overflow-x: auto;
+  background: var(--surface-3);
+  border-radius: 8px;
+  padding: 0.6em 0.8em;
+}
+.message-body pre code {
+  background: none;
+  padding: 0;
+}
+.message-body blockquote {
+  border-left: 2px solid var(--line-2);
+  padding-left: 0.75em;
+  color: var(--ink-2);
+}

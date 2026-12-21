@@ -16,17 +16,17 @@ import { type ReactNode, useState } from 'react';
 import { QueryError, RowsSkeleton } from '@/components/query-state';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/field';
+import { TicketConversation } from '@/components/chat/ticket-conversation';
 import { ApiRequestError, apiFetch } from '@/lib/api-client';
 import { useSession } from '@/lib/auth/auth-provider';
 import { channelLabels, formatDateTime, priorityLabels, statusOptionLabels } from '@/lib/labels';
 import { qs } from '@/lib/query-string';
 import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
-import { ActivityTimeline } from './activity-timeline';
 import { Avatar, PriorityIndicator, SlaBadge, StatusBadge, TagPill } from './indicators';
 import { ReassignDialog } from './reassign-dialog';
 import { useCategories, useTags, useTeams } from './use-catalog';
-import { ticketApi, useTicket, useTicketMutation, useTimeline } from './use-ticket';
+import { ticketApi, useTicket, useTicketMutation } from './use-ticket';
 import { TicketNotFound } from './ticket-not-found';
 
 /** Console ticket detail (DESIGN §5.1): conversation on the left, 330 px properties on the right. */
@@ -145,10 +145,7 @@ function Loaded({ ticket }: { ticket: TicketDetail }) {
           <p className="text-[14px] leading-relaxed whitespace-pre-wrap">{ticket.description}</p>
         </section>
 
-        <section className="rounded-lg bg-surface px-5 pt-2 pb-4 shadow-ring">
-          <h2 className="pt-2 text-[14px] font-semibold">Actividad</h2>
-          <Timeline number={ticket.number} />
-        </section>
+        <TicketConversation ticket={ticket} perspective="staff" />
       </div>
 
       <PropertiesPanel ticket={ticket} closed={closed} onReassign={() => setReassigning(true)} />
@@ -164,15 +161,6 @@ function Loaded({ ticket }: { ticket: TicketDetail }) {
       ) : null}
     </div>
   );
-}
-
-function Timeline({ number }: { number: number }) {
-  const timeline = useTimeline(number);
-  if (timeline.isPending) return <RowsSkeleton rows={3} />;
-  if (timeline.isError) {
-    return <QueryError error={timeline.error} onRetry={() => void timeline.refetch()} />;
-  }
-  return <ActivityTimeline events={timeline.data} perspective="staff" />;
 }
 
 function Prop({ label, children }: { label: string; children: ReactNode }) {

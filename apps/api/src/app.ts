@@ -7,10 +7,14 @@ import type { Logger } from 'pino';
 import type { Env } from './config/env';
 import type { Db } from './db/prisma';
 import type { Mailer } from './lib/mailer';
-import type { Storage } from './lib/storage';
+import { EventBus } from './lib/event-bus';
+import type { ObjectStorage } from './lib/storage';
+import { authRateLimit } from './middlewares/rate-limit';
 import { authenticate } from './middlewares/authenticate';
 import { errorHandler, notFound } from './middlewares/error-handler';
 import { requestLogger } from './middlewares/request-logger';
+import { attachmentsRoutes } from './modules/attachments/attachments.routes';
+import { AttachmentsService } from './modules/attachments/attachments.service';
 import { authRoutes } from './modules/auth/auth.routes';
 import { AuthService } from './modules/auth/auth.service';
 import { catalogRoutes } from './modules/catalog/catalog.routes';
@@ -18,11 +22,17 @@ import { CatalogService } from './modules/catalog/catalog.service';
 import { customersRoutes } from './modules/customers/customers.routes';
 import { CustomersService } from './modules/customers/customers.service';
 import { healthRoutes } from './modules/health/health.routes';
+import { messagesRoutes } from './modules/messages/messages.routes';
+import { MessagesService } from './modules/messages/messages.service';
+import { notificationsRoutes } from './modules/notifications/notifications.routes';
+import { NotificationsService } from './modules/notifications/notifications.service';
 import { organizationRoutes } from './modules/organization/organization.routes';
 import { OrganizationService } from './modules/organization/organization.service';
+import { settingsRoutes } from './modules/settings/settings.routes';
 import { ticketsRoutes } from './modules/tickets/tickets.routes';
 import { TicketsService } from './modules/tickets/tickets.service';
 import { usersRoutes } from './modules/users/users.routes';
+import { PresenceService } from './modules/users/presence.service';
 import { UsersService } from './modules/users/users.service';
 
 /** Everything the routes need, built once in server.ts (manual dependency injection). */
@@ -40,8 +50,10 @@ export interface AppDeps {
   db: Db;
   mailer: Mailer;
   checkDb: () => Promise<boolean>;
-  storage: Storage | null;
+  storage: ObjectStorage | null;
   version: string;
+  /** Domain events, shared with Socket.IO (server.ts). Tests get a fresh one by default. */
+  bus?: EventBus;
 }
 
 export function createApp(deps: AppDeps): Express {
@@ -63,13 +75,20 @@ export function createApp(deps: AppDeps): Express {
   app.use(cookieParser());
 
   // Services (manual DI): each one gets only what it uses.
+  const bus = deps.bus ?? new EventBus(deps.logger);
   const authService = new AuthService(deps.db, env, deps.mailer, deps.logger);
-  const usersService = new UsersService(deps.db, authService);
+  const presenceService = new PresenceService(deps.db, bus);
+  const usersService = new UsersService(deps.db, authService, presenceService);
   const organizationService = new OrganizationService(deps.db);
   const customersService = new CustomersService(deps.db, authService);
   const catalogService = new CatalogService(deps.db);
-  const ticketsService = new TicketsService(deps.db);
+  const ticketsService = new TicketsService(deps.db, bus);
+  const messagesService = new MessagesService(deps.db, bus);
+  const attachmentsService = new AttachmentsService(deps.db, deps.storage);
+  const notificationsService = new NotificationsService(deps.db, bus);
+  notificationsService.register();
   const auth = authenticate(env);
+  const rateLimit = env.NODE_ENV !== 'test';
 
   const api = express.Router();
   api.use(healthRoutes({ checkDb: deps.checkDb, version: deps.version }));
@@ -78,12 +97,18 @@ export function createApp(deps: AppDeps): Express {
       service: authService,
       authenticate: auth,
       secureCookies: env.NODE_ENV === 'production',
-      rateLimit: env.NODE_ENV !== 'test',
+      rateLimit,
     }),
   );
+  api.use(settingsRoutes({ db: deps.db, attachmentsEnabled: deps.storage !== null }));
   api.use(usersRoutes(usersService, auth));
   api.use(organizationRoutes(organizationService, auth));
   api.use(ticketsRoutes(ticketsService, auth));
+  api.use(messagesRoutes(messagesService, auth));
+  api.use(
+    attachmentsRoutes(attachmentsService, auth, authRateLimit({ enabled: rateLimit }, 60, 10)),
+  );
+  api.use(notificationsRoutes(notificationsService, auth));
   api.use(customersRoutes(customersService, auth));
   api.use(catalogRoutes(catalogService, auth));
   app.use(API_PREFIX, api);
