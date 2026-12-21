@@ -12,6 +12,7 @@ import { FilterSelect, SearchInput } from '@/components/search-input';
 import { initials } from '@/components/shell/account-menu';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { CardList, ListCard } from '@/components/ui/card-list';
 import { Table, TableFooter, Td, Th, Tr } from '@/components/ui/table';
 import { apiFetch } from '@/lib/api-client';
 import { useSession } from '@/lib/auth/auth-provider';
@@ -127,7 +128,59 @@ export function UsersScreen() {
           />
         ) : (
           <>
-            <Table>
+            <CardList>
+              {users.map((user) => (
+                <ListCard
+                  key={user.id}
+                  onOpen={canManage ? () => setEditing(user) : undefined}
+                  openLabel={`Editar a ${user.fullName}`}
+                  leading={
+                    <span
+                      aria-hidden
+                      className="grid size-8 place-items-center rounded-full bg-surface-3 text-[11px] font-semibold text-ink-2"
+                    >
+                      {initials(user.fullName)}
+                    </span>
+                  }
+                  title={
+                    <>
+                      {user.fullName}
+                      {user.id === me?.id ? (
+                        <span className="font-normal text-ink-3"> (vos)</span>
+                      ) : null}
+                    </>
+                  }
+                  meta={
+                    <>
+                      <span className="block truncate">{user.email}</span>
+                      <span className="block">
+                        {user.teams.length === 0
+                          ? 'Sin equipo'
+                          : user.teams
+                              .map((t) => (t.isLead ? `${t.name} (líder)` : t.name))
+                              .join(', ')}
+                      </span>
+                    </>
+                  }
+                  badges={
+                    <>
+                      <span className="text-[12.5px] text-ink-2">{roleLabels[user.role]}</span>
+                      <Badge tone={user.isActive ? 'ok' : 'neutral'}>
+                        {user.isActive ? 'Activo' : 'Desactivado'}
+                      </Badge>
+                    </>
+                  }
+                  actions={
+                    canManage && user.id !== me?.id ? (
+                      <Button variant="ghost" size="sm" onClick={() => setToggling(user)}>
+                        {user.isActive ? 'Desactivar' : 'Reactivar'}
+                      </Button>
+                    ) : null
+                  }
+                />
+              ))}
+            </CardList>
+            <Table hideOnMobile>
               <thead>
                 <tr>
                   <Th>Nombre</Th>

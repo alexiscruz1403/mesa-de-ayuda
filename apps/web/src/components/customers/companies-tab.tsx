@@ -15,6 +15,7 @@ import { SearchInput } from '@/components/search-input';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input, Textarea } from '@/components/ui/field';
+import { CardList, ListCard } from '@/components/ui/card-list';
 import { Table, TableFooter, Td, Th, Tr } from '@/components/ui/table';
 import { apiFetch } from '@/lib/api-client';
 import { useSession } from '@/lib/auth/auth-provider';
@@ -88,7 +89,35 @@ export function CompaniesTab() {
           />
         ) : (
           <>
-            <Table>
+            <CardList>
+              {companies.map((company) => (
+                <ListCard
+                  key={company.id}
+                  onOpen={() => setEditing({ open: true, company })}
+                  openLabel={`Editar ${company.name}`}
+                  title={company.name}
+                  meta={[
+                    company.domain,
+                    company.customerCount === 1 ? '1 cliente' : `${company.customerCount} clientes`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  actions={
+                    can('companies:delete') ? (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Dar de baja ${company.name}`}
+                        onClick={() => setDeleting(company)}
+                      >
+                        <Trash2 />
+                      </Button>
+                    ) : null
+                  }
+                />
+              ))}
+            </CardList>
+            <Table hideOnMobile>
               <thead>
                 <tr>
                   <Th>Empresa</Th>
