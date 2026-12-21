@@ -1239,13 +1239,13 @@ Estimaciones para una persona trabajando a tiempo parcial. **MVP = Etapas 0 a 5.
 - **Entregable:** ciclo completo de un ticket sin tiempo real.
 
 ### Etapa 3: Conversaciones en tiempo real y adjuntos (MVP) · ~2 semanas
-- [ ] Mensajes por REST + difusión por Socket.IO con salas.
-- [ ] Notas internas.
-- [ ] "Escribiendo…", lecturas, recuperación al reconectar.
-- [ ] Bandeja que se actualiza sola (`ticket:created`, `ticket:updated`).
-- [ ] Presencia de agentes.
-- [ ] Adjuntos: presign → subida directa a R2 → complete → descarga firmada; previsualización de imágenes.
-- [ ] Notificaciones in-app en tiempo real.
+- [x] Mensajes por REST + difusión por Socket.IO con salas.
+- [x] Notas internas.
+- [x] "Escribiendo…", lecturas, recuperación al reconectar.
+- [x] Bandeja que se actualiza sola (`ticket:created`, `ticket:updated`).
+- [x] Presencia de agentes.
+- [x] Adjuntos: presign → subida directa a R2 → complete → descarga firmada; previsualización de imágenes.
+- [x] Notificaciones in-app en tiempo real.
 - **Entregable:** demo en dos navegadores (cliente y agente) chateando y compartiendo archivos.
 
 ### Etapa 4: SLA y automatización de asignaciones (MVP) · ~2 semanas
