@@ -2,6 +2,7 @@ export * from './api.js';
 export * from './attachments.js';
 export * from './auth.js';
 export * from './automation.js';
+export * from './canned.js';
 export * from './catalog.js';
 export * from './customers.js';
 export * from './enums.js';

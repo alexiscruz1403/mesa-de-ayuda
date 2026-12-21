@@ -9,6 +9,9 @@ export const notificationTypes = [
   'ticket_status',
   'sla_warning',
   'sla_breached',
+  // Stage 6.
+  'ticket_escalated',
+  'csat_received',
 ] as const;
 export type NotificationType = (typeof notificationTypes)[number];
 

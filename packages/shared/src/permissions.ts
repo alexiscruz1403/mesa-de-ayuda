@@ -35,6 +35,8 @@ export const permissions = [
   'tickets:update',
   'tickets:assign',
   'tickets:internal-notes',
+  /** Merge duplicates (stage 6). */
+  'tickets:merge',
   // In-app notifications (stage 3)
   'notifications:read',
   // Configuration and reports (stages 4 and 5)
@@ -44,6 +46,8 @@ export const permissions = [
   'catalog:manage',
   'categories:manage',
   'canned:manage',
+  /** Canned responses shared with the whole team (the own ones only need `canned:manage`). */
+  'canned:manage:shared',
   /** Own metrics (agents) or, with `reports:read:any`, the whole operation. */
   'reports:read',
   /** Global reports: every team and agent (SPEC §3 "Ver dashboard"). */
@@ -84,6 +88,8 @@ export const rolePermissions: Record<Role, readonly Permission[]> = {
     'companies:delete',
     'tickets:read:any',
     'tickets:assign',
+    'tickets:merge',
+    'canned:manage:shared',
     'sla:manage',
     'rules:manage',
     'catalog:manage',
