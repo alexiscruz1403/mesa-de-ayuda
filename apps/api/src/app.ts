@@ -29,6 +29,8 @@ import { NotificationsService } from './modules/notifications/notifications.serv
 import { organizationRoutes } from './modules/organization/organization.routes';
 import { OrganizationService } from './modules/organization/organization.service';
 import { settingsRoutes } from './modules/settings/settings.routes';
+import { slaRoutes } from './modules/sla/sla.routes';
+import { SlaService } from './modules/sla/sla.service';
 import { ticketsRoutes } from './modules/tickets/tickets.routes';
 import { TicketsService } from './modules/tickets/tickets.service';
 import { usersRoutes } from './modules/users/users.routes';
@@ -85,6 +87,7 @@ export function createApp(deps: AppDeps): Express {
   const ticketsService = new TicketsService(deps.db, bus);
   const messagesService = new MessagesService(deps.db, bus);
   const attachmentsService = new AttachmentsService(deps.db, deps.storage);
+  const slaService = new SlaService(deps.db);
   const notificationsService = new NotificationsService(deps.db, bus);
   notificationsService.register();
   const auth = authenticate(env);
@@ -111,6 +114,7 @@ export function createApp(deps: AppDeps): Express {
   api.use(notificationsRoutes(notificationsService, auth));
   api.use(customersRoutes(customersService, auth));
   api.use(catalogRoutes(catalogService, auth));
+  api.use(slaRoutes(slaService, auth));
   app.use(API_PREFIX, api);
 
   app.use(notFound);

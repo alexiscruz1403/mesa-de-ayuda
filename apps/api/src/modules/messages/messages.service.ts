@@ -29,6 +29,7 @@ import {
   toTicketRef,
 } from '../tickets/ticket-access';
 import { TicketsRepository } from '../tickets/tickets.repository';
+import { SlaService } from '../sla/sla.service';
 import {
   type MessageRow,
   authorColumns,
@@ -44,6 +45,7 @@ const messageNotFound = () => new NotFoundError('MESSAGE_NOT_FOUND', 'No encontr
 export class MessagesService {
   private readonly access: TicketAccess;
   private readonly tickets: TicketsRepository;
+  private readonly sla: SlaService;
 
   constructor(
     private readonly db: Db,
@@ -51,6 +53,7 @@ export class MessagesService {
   ) {
     this.access = new TicketAccess(db);
     this.tickets = new TicketsRepository(db);
+    this.sla = new SlaService(db);
   }
 
   /** `?after=<id>` recovers what was missed while the socket was down (SPEC §5.4). */
@@ -129,7 +132,10 @@ export class MessagesService {
       else if (ticket.status === 'resolved') target = 'open';
     } else if (!input.isInternal) {
       update.lastAgentMessageAt = now;
-      if (!ticket.firstRespondedAt) update.firstRespondedAt = now;
+      // The first public reply of an agent settles the first response SLA (SPEC §5.5).
+      const first = this.sla.forFirstResponse(ticket, now);
+      Object.assign(update, first.patch);
+      events.push(...first.events);
       if (ticket.status === 'new') target = 'open';
     }
     if (input.status) target = input.status;
@@ -149,6 +155,18 @@ export class MessagesService {
         type: reopen ? 'reopened' : 'status_changed',
         data: { from: ticket.status, to: target, reason: null },
       });
+      // The clock pauses or resumes; the first response above already counts.
+      const sla = await this.sla.forStatus(
+        {
+          ...ticket,
+          firstRespondedAt:
+            ticket.firstRespondedAt ?? (update.firstRespondedAt as Date | undefined) ?? null,
+        },
+        target,
+        now,
+      );
+      Object.assign(update, sla.patch);
+      events.push(...sla.events);
     }
 
     const { row, after } = await this.db.$transaction(async (tx) => {

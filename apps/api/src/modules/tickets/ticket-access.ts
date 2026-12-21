@@ -3,18 +3,18 @@ import type { Prisma } from '../../generated/prisma/client';
 import type { Actor } from '../../lib/actor';
 import type { TicketRef } from '../../lib/event-bus';
 import { NotFoundError } from '../../lib/errors';
+import { slaTicketSelect } from '../sla/sla.service';
 import { scopeWhere } from './tickets.policy';
 
 export const ticketRefSelect = {
   id: true,
   number: true,
   subject: true,
-  status: true,
   customerId: true,
   teamId: true,
   assigneeId: true,
   resolvedAt: true,
-  firstRespondedAt: true,
+  ...slaTicketSelect,
 } satisfies Prisma.TicketSelect;
 
 export type AccessibleTicket = Omit<
