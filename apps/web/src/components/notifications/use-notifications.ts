@@ -4,7 +4,7 @@ import type { Notification, TicketStatus, UnreadCount } from '@helpdesk/shared';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api-client';
 import { useSession } from '@/lib/auth/auth-provider';
-import { statusLabels } from '@/lib/labels';
+import { formatDateTime, priorityLabels, slaTargetLabels, statusLabels } from '@/lib/labels';
 import { queryKeys } from '@/lib/query-keys';
 
 /** Unread notifications of the signed-in staff member; kept fresh by `notification:new`. */
@@ -57,6 +57,23 @@ export function describeNotification(n: Notification): { title: string; detail: 
         title: `${who} cambió el estado de ${ticket}`,
         detail: to && to in statusLabels ? `Ahora: ${statusLabels[to]}` : null,
       };
+    }
+    case 'sla_warning':
+    case 'sla_breached': {
+      const target =
+        slaTargetLabels[n.data.target === 'first_response' ? 'first_response' : 'resolution'];
+      const priority = n.data.priority as keyof typeof priorityLabels | undefined;
+      const due = typeof n.data.dueAt === 'string' ? n.data.dueAt : null;
+      const urgent = priority === 'urgent' ? 'Urgente. ' : '';
+      return n.type === 'sla_warning'
+        ? {
+            title: `El SLA de ${target} de ${ticket} está en riesgo`,
+            detail: due ? `${urgent}Vence el ${formatDateTime(due)}` : urgent || null,
+          }
+        : {
+            title: `Venció el SLA de ${target} de ${ticket}`,
+            detail: due ? `${urgent}Venció el ${formatDateTime(due)}` : urgent || null,
+          };
     }
     default:
       return { title: `Novedad en ${ticket}`, detail: null };

@@ -25,6 +25,7 @@ import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 import { Avatar, PriorityIndicator, SlaBadge, StatusBadge, TagPill } from './indicators';
 import { ReassignDialog } from './reassign-dialog';
+import { SlaPanel } from './sla-panel';
 import { useCategories, useTags, useTeams } from './use-catalog';
 import { ticketApi, useTicket, useTicketMutation } from './use-ticket';
 import { TicketNotFound } from './ticket-not-found';
@@ -318,13 +319,7 @@ function PropertiesPanel({
         <Prop label="Canal">{channelLabels[ticket.channel]}</Prop>
       </section>
 
-      <section className="rounded-lg bg-surface px-4 py-3 shadow-ring">
-        <h2 className="mb-1 text-[14px] font-semibold">SLA</h2>
-        <p className="text-[12.5px] text-ink-3">
-          Los vencimientos se calculan con las políticas de SLA (próximamente). El reloj se pausa en
-          «Pendiente» y «En espera».
-        </p>
-      </section>
+      <SlaPanel ticket={ticket} />
 
       <CustomerCard ticket={ticket} />
     </aside>

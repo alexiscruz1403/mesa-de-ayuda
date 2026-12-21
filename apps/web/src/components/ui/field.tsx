@@ -74,3 +74,25 @@ export function Field({ label, optional, hint, error, className, children }: Fie
     </div>
   );
 }
+
+/** Native checkbox with its label to the right; the accent paints the tick. */
+export function Checkbox({
+  label,
+  hint,
+  className,
+  ...props
+}: Omit<ComponentProps<'input'>, 'type'> & { label: ReactNode; hint?: ReactNode }) {
+  return (
+    <label className={cn('flex cursor-pointer items-start gap-2.5 text-[13.5px]', className)}>
+      <input
+        type="checkbox"
+        className="mt-[3px] size-4 shrink-0 cursor-pointer accent-[var(--accent)] disabled:cursor-not-allowed"
+        {...props}
+      />
+      <span>
+        {label}
+        {hint ? <span className="block text-[12.5px] text-ink-3">{hint}</span> : null}
+      </span>
+    </label>
+  );
+}

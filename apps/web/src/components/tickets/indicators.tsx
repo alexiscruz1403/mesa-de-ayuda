@@ -86,7 +86,8 @@ function remaining(iso: string, now: number): string {
 }
 
 /**
- * Due time of the resolution SLA. Until stage 4 computes the due dates every ticket shows «—».
+ * Due time of the resolution SLA (DESIGN §7.3). A breach shows even while the clock is stopped:
+ * a late ticket waiting for the customer is still late.
  */
 export function SlaBadge({
   state,
@@ -117,19 +118,19 @@ export function SlaBadge({
       </span>
     );
   }
+  if (state === 'breached' || (!pausedAt && new Date(dueAt).getTime() < now)) {
+    return (
+      <span className={cn(base, 'bg-bad text-white', className)}>
+        <TriangleAlert aria-hidden />
+        {pausedAt ? 'vencido' : `vencido hace ${remaining(dueAt, now)}`}
+      </span>
+    );
+  }
   if (pausedAt) {
     return (
       <span className={cn(base, 'text-ink-3', className)}>
         <Pause aria-hidden />
         en pausa
-      </span>
-    );
-  }
-  if (state === 'breached' || new Date(dueAt).getTime() < now) {
-    return (
-      <span className={cn(base, 'bg-bad text-white', className)}>
-        <TriangleAlert aria-hidden />
-        vencido hace {remaining(dueAt, now)}
       </span>
     );
   }

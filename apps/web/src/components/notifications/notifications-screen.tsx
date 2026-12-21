@@ -8,6 +8,8 @@ import {
   CircleDot,
   Lock,
   type LucideIcon,
+  Timer,
+  TriangleAlert,
   MessageSquare,
   TicketPlus,
   UserCheck,
@@ -39,6 +41,10 @@ function iconOf(n: Notification): LucideIcon {
       return TicketPlus;
     case 'ticket_status':
       return CircleDot;
+    case 'sla_warning':
+      return Timer;
+    case 'sla_breached':
+      return TriangleAlert;
     default:
       return UserCheck;
   }

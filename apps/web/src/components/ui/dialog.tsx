@@ -14,10 +14,10 @@ interface DialogProps {
   children: ReactNode;
   /** Actions, secondary first and primary last (DESIGN §6.6). */
   footer?: ReactNode;
-  size?: 'md' | 'sm';
+  size?: 'lg' | 'md' | 'sm';
 }
 
-/** Modal of DESIGN §6.6: 520 px (420 small), radius 16, footer on --surface-2. */
+/** Modal of DESIGN §6.6: 520 px (420 small, 720 for builders), radius 16, footer on --surface-2. */
 export function Dialog({
   open,
   onOpenChange,
@@ -34,7 +34,7 @@ export function Dialog({
         <DialogPrimitive.Content
           className={cn(
             'dialog-content fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-32px)] w-[calc(100vw-24px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl bg-surface shadow-modal',
-            size === 'md' ? 'max-w-[520px]' : 'max-w-[420px]',
+            size === 'lg' ? 'max-w-[720px]' : size === 'md' ? 'max-w-[520px]' : 'max-w-[420px]',
           )}
         >
           <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-3">

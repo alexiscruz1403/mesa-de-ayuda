@@ -23,4 +23,7 @@ export const queryKeys = {
   viewCounts: ['tickets', 'views'] as const,
   categories: ['categories'] as const,
   tags: ['tags'] as const,
+  slaPolicies: ['sla-policies'] as const,
+  businessHours: ['business-hours'] as const,
+  assignmentRules: ['assignment-rules'] as const,
 };

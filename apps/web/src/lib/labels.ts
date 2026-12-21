@@ -1,5 +1,8 @@
 import type {
   AssignStrategy,
+  RuleActionType,
+  RuleField,
+  RuleOp,
   Role,
   TicketChannel,
   TicketPriority,
@@ -98,6 +101,72 @@ export function formatRelative(iso: string, now = new Date()): string {
   if (sameDay(new Date(iso), yesterday)) return 'ayer';
   return shortDayFormat.format(new Date(iso));
 }
+
+// ─── SLA and rules (stage 4) ──────────────────────────────────────────────────
+
+/** 0 = Sunday, like `Date.getDay()`; listed from Monday in the UI. */
+export const weekDayLabels = [
+  'Domingo',
+  'Lunes',
+  'Martes',
+  'Miércoles',
+  'Jueves',
+  'Viernes',
+  'Sábado',
+];
+export const weekDayOrder = [1, 2, 3, 4, 5, 6, 0] as const;
+
+export const slaTargetLabels = {
+  first_response: 'primera respuesta',
+  resolution: 'resolución',
+} as const;
+
+/** 90 → «1 h 30 min», 1440 → «24 h», 2880 → «48 h». */
+export function formatMinutes(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours} h ${rest} min` : `${hours} h`;
+}
+
+/** 540 → «09:00». */
+export function formatClock(minuteOfDay: number): string {
+  const h = Math.floor(minuteOfDay / 60);
+  const m = minuteOfDay % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+/** «09:00» → 540; «24:00» is the end of the day. Null when it does not parse. */
+export function parseClock(value: string): number | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
+  if (!match) return null;
+  const minutes = Number(match[1]) * 60 + Number(match[2]);
+  return Number(match[2]) < 60 && minutes <= 1440 ? minutes : null;
+}
+
+export const ruleFieldLabels: Record<RuleField, string> = {
+  subject: 'Asunto',
+  priority: 'Prioridad',
+  channel: 'Canal',
+  category: 'Categoría',
+  department: 'Departamento',
+  company: 'Empresa del cliente',
+};
+
+export const ruleOpLabels: Record<RuleOp, string> = {
+  eq: 'es',
+  neq: 'no es',
+  in: 'es alguno de',
+  contains: 'contiene alguna de',
+  not_contains: 'no contiene ninguna de',
+};
+
+export const ruleActionLabels: Record<RuleActionType, string> = {
+  set_team: 'Asignar al equipo',
+  set_assignee: 'Asignar al agente',
+  set_priority: 'Fijar prioridad',
+  add_tag: 'Agregar etiqueta',
+};
 
 /** «19 de diciembre, 10:02». */
 export function formatDateTime(iso: string): string {
