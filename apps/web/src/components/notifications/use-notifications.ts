@@ -1,9 +1,10 @@
 'use client';
 
-import type { Notification, UnreadCount } from '@helpdesk/shared';
+import type { Notification, TicketStatus, UnreadCount } from '@helpdesk/shared';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api-client';
 import { useSession } from '@/lib/auth/auth-provider';
+import { statusLabels } from '@/lib/labels';
 import { queryKeys } from '@/lib/query-keys';
 
 /** Unread notifications of the signed-in staff member; kept fresh by `notification:new`. */
@@ -30,6 +31,9 @@ export function describeNotification(n: Notification): { title: string; detail: 
     case 'new_message': {
       const preview = typeof n.data.preview === 'string' ? n.data.preview : null;
       const files = typeof n.data.attachments === 'number' ? n.data.attachments : 0;
+      if (n.data.isInternal === true) {
+        return { title: `${by ?? 'Alguien'} dejó una nota interna en ${ticket}`, detail: preview };
+      }
       return {
         title: `${by ?? 'El cliente'} respondió en ${ticket}`,
         detail:
@@ -37,6 +41,21 @@ export function describeNotification(n: Notification): { title: string; detail: 
           (files > 0
             ? `${files} archivo${files === 1 ? '' : 's'} adjunto${files === 1 ? '' : 's'}`
             : null),
+      };
+    }
+    case 'new_ticket':
+      return { title: `${by ?? 'Un cliente'} abrió el ticket ${ticket}`, detail: null };
+    case 'ticket_status': {
+      const to = n.data.to as TicketStatus | undefined;
+      const from = n.data.from as TicketStatus | undefined;
+      const who = by ?? 'El cliente';
+      if (to === 'resolved') return { title: `${who} marcó ${ticket} como resuelto`, detail: null };
+      if (from === 'resolved' || from === 'closed') {
+        return { title: `${who} reabrió ${ticket}`, detail: null };
+      }
+      return {
+        title: `${who} cambió el estado de ${ticket}`,
+        detail: to && to in statusLabels ? `Ahora: ${statusLabels[to]}` : null,
       };
     }
     default:

@@ -2,7 +2,16 @@
 
 import type { Notification, Page } from '@helpdesk/shared';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { BellOff, CheckCheck, MessageSquare, UserCheck } from 'lucide-react';
+import {
+  BellOff,
+  CheckCheck,
+  CircleDot,
+  Lock,
+  type LucideIcon,
+  MessageSquare,
+  TicketPlus,
+  UserCheck,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -21,6 +30,19 @@ import { cn } from '@/lib/utils';
 import { describeNotification, useUnreadCount } from './use-notifications';
 
 type Filter = 'all' | 'unread';
+
+function iconOf(n: Notification): LucideIcon {
+  switch (n.type) {
+    case 'new_message':
+      return n.data.isInternal === true ? Lock : MessageSquare;
+    case 'new_ticket':
+      return TicketPlus;
+    case 'ticket_status':
+      return CircleDot;
+    default:
+      return UserCheck;
+  }
+}
 
 /** RF-49: the staff member's notifications, newest first. */
 export function NotificationsScreen() {
@@ -96,7 +118,7 @@ export function NotificationsScreen() {
             <ul>
               {items.map((n) => {
                 const { title, detail } = describeNotification(n);
-                const Icon = n.type === 'new_message' ? MessageSquare : UserCheck;
+                const Icon = iconOf(n);
                 const isUnread = !n.readAt;
                 return (
                   <li key={n.id} className="shadow-[0_1px_0_var(--line)] last:shadow-none">
