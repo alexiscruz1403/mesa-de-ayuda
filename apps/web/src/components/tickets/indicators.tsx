@@ -2,7 +2,7 @@
 
 import type { SlaState, Tag, TicketPriority, TicketStatus } from '@helpdesk/shared';
 import { Check, Clock, Pause, TriangleAlert, User } from 'lucide-react';
-import { type ComponentProps } from 'react';
+import { type ComponentProps, type ReactNode } from 'react';
 import { initials } from '@/components/shell/account-menu';
 import { priorityLabels, statusLabels } from '@/lib/labels';
 import { useNow } from '@/lib/use-now';
@@ -76,40 +76,48 @@ export function PriorityIndicator({
 
 // ─── SLA (DESIGN §7.3) ────────────────────────────────────────────────────────
 
-function remaining(iso: string, now: number): string {
+/** One unit only, so the badge keeps its width: «25 min», «23 h», «3 d». */
+function remaining(iso: string, now: number): { short: string; long: string } {
   const minutes = Math.round(Math.abs(new Date(iso).getTime() - now) / 60_000);
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  if (hours < 48) return rest ? `${hours} h ${rest} min` : `${hours} h`;
-  return `${Math.round(hours / 24)} d`;
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  if (minutes < 60) return { short: `${minutes} min`, long: plural(minutes, 'minuto', 'minutos') };
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return { short: `${hours} h`, long: plural(hours, 'hora', 'horas') };
+  const days = Math.round(hours / 24);
+  return { short: `${days} d`, long: plural(days, 'día', 'días') };
 }
 
 /**
  * Due time of the resolution SLA (DESIGN §7.3). A breach shows even while the clock is stopped:
- * a late ticket waiting for the customer is still late.
+ * a late ticket waiting for the customer is still late. `compact` is for table cells: a breach
+ * reads «vencido · 3 d»; the full sentence stays in the tooltip and for screen readers.
  */
 export function SlaBadge({
   state,
   dueAt,
   pausedAt,
+  compact = false,
   className,
 }: {
   state: SlaState;
   dueAt: string | null;
   pausedAt?: string | null;
+  compact?: boolean;
   className?: string;
 }) {
   const now = useNow();
   const base =
-    'inline-flex h-[22px] items-center gap-1 rounded-full px-2 font-mono text-[11.5px] whitespace-nowrap [&_svg]:size-3 [&_svg]:stroke-[1.75]';
-  if (state === 'met') {
-    return (
-      <span className={cn(base, 'text-ink-3', className)}>
-        <Check aria-hidden />
-        cumplido
+    'inline-flex h-[22px] max-w-full min-w-0 items-center gap-1 rounded-full px-2 font-mono text-[11.5px] whitespace-nowrap [&_svg]:size-3 [&_svg]:shrink-0 [&_svg]:stroke-[1.75]';
+  const badge = (look: string, icon: ReactNode, text: string, label: string) => (
+    <span className={cn(base, look, className)} title={label} aria-label={label}>
+      {icon}
+      <span aria-hidden className="truncate">
+        {text}
       </span>
-    );
+    </span>
+  );
+  if (state === 'met') {
+    return badge('text-ink-3', <Check aria-hidden />, 'cumplido', 'SLA cumplido');
   }
   if (!dueAt) {
     return (
@@ -119,32 +127,24 @@ export function SlaBadge({
     );
   }
   if (state === 'breached' || (!pausedAt && new Date(dueAt).getTime() < now)) {
-    return (
-      <span className={cn(base, 'bg-bad text-white', className)}>
-        <TriangleAlert aria-hidden />
-        {pausedAt ? 'vencido' : `vencido hace ${remaining(dueAt, now)}`}
-      </span>
-    );
+    const late = remaining(dueAt, now);
+    const label = pausedAt ? 'SLA vencido, en pausa' : `SLA vencido hace ${late.long}`;
+    const text = pausedAt
+      ? 'vencido'
+      : compact
+        ? `vencido · ${late.short}`
+        : `vencido hace ${late.short}`;
+    return badge('bg-bad text-white', <TriangleAlert aria-hidden />, text, label);
   }
   if (pausedAt) {
-    return (
-      <span className={cn(base, 'text-ink-3', className)}>
-        <Pause aria-hidden />
-        en pausa
-      </span>
-    );
+    return badge('text-ink-3', <Pause aria-hidden />, 'en pausa', 'SLA en pausa');
   }
-  return (
-    <span
-      className={cn(
-        base,
-        state === 'warning' ? 'bg-warn-soft text-warn-ink' : 'px-0 text-ok-ink',
-        className,
-      )}
-    >
-      <Clock aria-hidden />
-      {remaining(dueAt, now)}
-    </span>
+  const left = remaining(dueAt, now);
+  return badge(
+    state === 'warning' ? 'bg-warn-soft text-warn-ink' : 'px-0 text-ok-ink',
+    <Clock aria-hidden />,
+    left.short,
+    `${state === 'warning' ? 'SLA en riesgo: vence' : 'Vence'} en ${left.long}`,
   );
 }
 
