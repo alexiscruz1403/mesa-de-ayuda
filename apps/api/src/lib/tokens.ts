@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import type { AccountKind, Role } from '@helpdesk/shared';
+import { type AccountKind, type Role, WIDGET_TOKEN_DAYS } from '@helpdesk/shared';
 import jwt, { type SignOptions } from 'jsonwebtoken';
 import { UnauthorizedError } from './errors';
 
@@ -43,6 +43,41 @@ export function verifyAccessToken(token: string, config: TokenConfig): AccessTok
       throw new UnauthorizedError('Tu sesión expiró', 'TOKEN_EXPIRED');
     }
     throw new UnauthorizedError('La sesión no es válida', 'INVALID_TOKEN');
+  }
+}
+
+/**
+ * Token of a chat widget visitor (stage 7): one conversation and nothing else. Its own issuer makes
+ * `verifyAccessToken` refuse it, so it opens no other route.
+ */
+const WIDGET_ISSUER = 'helpdesk-widget';
+
+export interface WidgetTokenPayload {
+  customerId: string;
+  ticketId: string;
+}
+
+export function signWidgetToken(payload: WidgetTokenPayload, config: TokenConfig): string {
+  return jwt.sign({ ticketId: payload.ticketId }, config.JWT_ACCESS_SECRET, {
+    subject: payload.customerId,
+    issuer: WIDGET_ISSUER,
+    algorithm: 'HS256',
+    expiresIn: `${WIDGET_TOKEN_DAYS}d`,
+  });
+}
+
+export function verifyWidgetToken(token: string, config: TokenConfig): WidgetTokenPayload {
+  try {
+    const decoded = jwt.verify(token, config.JWT_ACCESS_SECRET, {
+      issuer: WIDGET_ISSUER,
+      algorithms: ['HS256'],
+    });
+    if (typeof decoded === 'string' || !decoded.sub || typeof decoded.ticketId !== 'string') {
+      throw new Error('Malformed token');
+    }
+    return { customerId: decoded.sub, ticketId: decoded.ticketId };
+  } catch {
+    throw new UnauthorizedError('La conversación no es válida o venció', 'INVALID_WIDGET_TOKEN');
   }
 }
 

@@ -9,7 +9,7 @@ import { z } from 'zod';
 extendZodWithOpenApi(z);
 
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete';
-type Access = 'public' | 'auth' | 'staff' | 'supervisor' | 'admin';
+type Access = 'public' | 'widget' | 'auth' | 'staff' | 'supervisor' | 'admin';
 
 interface Route {
   method: Method;
@@ -27,6 +27,7 @@ interface Route {
 
 const accessNote: Record<Access, string> = {
   public: 'Público.',
+  widget: 'Requiere el token de la conversación del widget; no sirve en otras rutas.',
   auth: 'Requiere sesión (personal o cliente); cada uno ve solo lo que le corresponde.',
   staff: 'Solo personal (admin, supervisor, agente).',
   supervisor: 'Supervisores y admins.',
@@ -505,6 +506,52 @@ const routes: Route[] = [
     summary: 'Mensajes y eventos combinados',
     access: 'auth',
     response: z.array(s.timelineItemSchema),
+  },
+
+  {
+    method: 'post',
+    path: '/tickets/:number/suggest-reply',
+    tag: 'Tickets',
+    summary: 'Borrador de respuesta con IA (no se envía solo)',
+    access: 'staff',
+    response: s.suggestedReplySchema,
+  },
+
+  // Chat widget (stage 7). The bearer token comes from POST /widget/sessions, not from a login.
+  {
+    method: 'post',
+    path: '/widget/sessions',
+    tag: 'Widget',
+    summary: 'Abrir una conversación desde el widget de chat',
+    access: 'public',
+    body: s.createWidgetSessionSchema,
+    response: s.widgetSessionSchema,
+    status: 201,
+  },
+  {
+    method: 'get',
+    path: '/widget/messages',
+    tag: 'Widget',
+    summary: 'Conversación y estado',
+    access: 'widget',
+    response: s.widgetConversationSchema,
+  },
+  {
+    method: 'post',
+    path: '/widget/messages',
+    tag: 'Widget',
+    summary: 'Enviar un mensaje desde el widget',
+    access: 'widget',
+    body: s.sendWidgetMessageSchema,
+    response: s.widgetMessageSchema,
+    status: 201,
+  },
+  {
+    method: 'post',
+    path: '/webhooks/resend',
+    tag: 'Webhooks',
+    summary: 'Aviso de email entrante de Resend, firmado (cabeceras svix-*)',
+    access: 'public',
   },
 
   // Messages and attachments
