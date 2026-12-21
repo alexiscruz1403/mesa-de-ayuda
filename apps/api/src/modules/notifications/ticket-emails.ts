@@ -1,10 +1,9 @@
-import { DEFAULT_REOPEN_WINDOW_DAYS } from '@helpdesk/shared';
 import type { Logger } from 'pino';
 import type { Db } from '../../db/prisma';
 import type { EventBus, TicketRef } from '../../lib/event-bus';
 import type { Mailer } from '../../lib/mailer';
 import { ticketCreatedEmail, ticketResolvedEmail } from '../../lib/mailer/templates';
-import { getCompanyName } from '../settings/settings.repository';
+import { getCompanyName, getGeneralSettings } from '../settings/settings.repository';
 
 /**
  * Transactional emails to the customer (RF-50): the ticket was received and it was resolved.
@@ -60,9 +59,6 @@ export class TicketEmails {
   }
 
   private async reopenDays(): Promise<number> {
-    const row = await this.db.setting.findUnique({ where: { key: 'reopen_window_days' } });
-    return typeof row?.value === 'number' && row.value >= 0
-      ? row.value
-      : DEFAULT_REOPEN_WINDOW_DAYS;
+    return (await getGeneralSettings(this.db)).reopenWindowDays;
   }
 }
