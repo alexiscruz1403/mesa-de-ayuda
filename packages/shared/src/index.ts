@@ -1,6 +1,7 @@
 export * from './api.js';
 export * from './attachments.js';
 export * from './auth.js';
+export * from './automation.js';
 export * from './catalog.js';
 export * from './customers.js';
 export * from './enums.js';
@@ -11,5 +12,6 @@ export * from './pagination.js';
 export * from './permissions.js';
 export * from './realtime.js';
 export * from './settings.js';
+export * from './sla.js';
 export * from './tickets.js';
 export * from './users.js';

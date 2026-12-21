@@ -59,6 +59,8 @@ export function toSummaryDto(row: SummaryRow): TicketSummary {
     tags: row.tags.map(({ tag }) => ({ id: tag.id, name: tag.name, color: tag.color })),
     firstResponseDueAt: iso(row.firstResponseDueAt),
     resolutionDueAt: iso(row.resolutionDueAt),
+    firstResponseWarnAt: iso(row.firstResponseWarnAt),
+    resolutionWarnAt: iso(row.resolutionWarnAt),
     slaFirstResponseState: row.slaFirstResponseState,
     slaResolutionState: row.slaResolutionState,
     slaPausedAt: iso(row.slaPausedAt),
