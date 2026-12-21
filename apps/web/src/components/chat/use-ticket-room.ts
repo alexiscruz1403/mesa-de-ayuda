@@ -8,11 +8,12 @@ import type {
   TypingSignal,
 } from '@helpdesk/shared';
 import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSocketEvent, useSocketStatus } from '@/hooks/use-socket';
 import { apiFetch } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 import { getSocket } from '@/lib/socket';
+import { TypingSender } from './typing-sender';
 
 /** Adds or replaces messages in the cached timeline, keeping the order. */
 export function mergeMessages(queryClient: QueryClient, number: number, messages: Message[]) {
@@ -143,31 +144,18 @@ export function useTicketRoom(ticket: { id: string; number: number }, selfId: st
   return { typists, connected };
 }
 
-/** Sends typing:start while the person writes and typing:stop after a pause or on send. */
+/** "escribiendo…" for the composer: a heartbeat while writing, typing:stop after a pause or on send. */
 export function useTypingSignal(ticketId: string, isInternal: boolean) {
-  const typing = useRef(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const stop = useCallback(() => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-    if (!typing.current) return;
-    typing.current = false;
-    getSocket().emit('typing:stop', { ticketId, isInternal });
-  }, [ticketId, isInternal]);
-
-  const touch = useCallback(() => {
-    if (!typing.current) {
-      typing.current = true;
-      getSocket().emit('typing:start', { ticketId, isInternal });
-    }
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(stop, 3000);
-  }, [ticketId, isInternal, stop]);
-
+  const sender = useMemo(
+    () => new TypingSender((event) => getSocket().emit(event, { ticketId, isInternal })),
+    [ticketId, isInternal],
+  );
   // Switching between reply and note, or leaving, ends the current signal.
-  useEffect(() => stop, [stop]);
-  return { touch, stop };
+  useEffect(() => () => sender.stop(), [sender]);
+  return {
+    touch: useCallback(() => sender.touch(), [sender]),
+    stop: useCallback(() => sender.stop(), [sender]),
+  };
 }
 
 /** Marks the newest message of the other side as read while the tab is visible (RF-21). */
