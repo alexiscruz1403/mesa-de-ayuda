@@ -19,6 +19,11 @@ function devSocketUrl(): string | undefined {
   return `${window.location.protocol}//${window.location.hostname}:4002`;
 }
 
+/** Where the sockets connect; undefined is the same origin. */
+export function socketUrl(): string | undefined {
+  return process.env.NEXT_PUBLIC_SOCKET_URL || devSocketUrl();
+}
+
 /**
  * One socket per tab (SPEC §5.4). It authenticates with the in-memory access token and follows
  * the session: it connects on sign-in and disconnects on sign-out. Production uses the same
@@ -26,8 +31,7 @@ function devSocketUrl(): string | undefined {
  */
 export function getSocket(): AppSocket {
   if (socket) return socket;
-  const url = process.env.NEXT_PUBLIC_SOCKET_URL || devSocketUrl();
-  socket = io(url ?? '', {
+  socket = io(socketUrl() ?? '', {
     autoConnect: false,
     transports: ['websocket', 'polling'],
     // Behind a proxy that blocks WebSockets, fall back to long polling.

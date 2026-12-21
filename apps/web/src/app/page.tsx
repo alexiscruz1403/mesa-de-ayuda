@@ -58,6 +58,13 @@ export default function HomePage() {
           </li>
         ))}
       </ul>
+      <p className="text-[13.5px] text-ink-2">
+        También podés{' '}
+        <Link href="/demo" className="font-medium text-ink underline underline-offset-2">
+          probar el widget de chat en un sitio de ejemplo
+        </Link>
+        .
+      </p>
       <div className="rounded-lg bg-surface px-5 py-4 shadow-ring">
         <ApiStatus />
       </div>

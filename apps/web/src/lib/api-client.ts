@@ -45,7 +45,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function requestRefresh(attempt = 0): Promise<AuthSession | null> {
   try {
-    const session = await request<AuthSession>('/auth/refresh', { method: 'POST' });
+    const session = await apiRequest<AuthSession>('/auth/refresh', { method: 'POST' });
     setSession(session);
     return session;
   } catch (error) {
@@ -76,7 +76,8 @@ export interface ApiFetchInit extends Omit<RequestInit, 'body'> {
   body?: BodyInit;
 }
 
-async function request<T>(path: string, init: ApiFetchInit = {}): Promise<T> {
+/** One request without the session retry: the chat widget has its own token and no session. */
+export async function apiRequest<T>(path: string, init: ApiFetchInit = {}): Promise<T> {
   const { json, headers, ...rest } = init;
   let res: Response;
   try {
@@ -112,14 +113,14 @@ async function request<T>(path: string, init: ApiFetchInit = {}): Promise<T> {
  */
 export async function apiFetch<T>(path: string, init?: ApiFetchInit): Promise<T> {
   try {
-    return await request<T>(path, init);
+    return await apiRequest<T>(path, init);
   } catch (error) {
     const retryable =
       error instanceof ApiRequestError && error.status === 401 && !path.startsWith('/auth/');
     if (!retryable) throw error;
     const session = await refreshSession();
     if (!session) throw error;
-    return request<T>(path, init);
+    return apiRequest<T>(path, init);
   }
 }
 

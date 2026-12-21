@@ -3,7 +3,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { canVisit, guestOnlyPaths, homeFor, isRole } from '@/lib/auth/routes';
 
 /**
- * Optimistic redirects by role (SPEC §5.7) from the `hd_session` hint cookie set by the API.
+ * Optimistic redirects by role (SPEC §5.8) from the `hd_session` hint cookie set by the API.
  * It is only UX: the API checks the access token and permissions on every request.
  */
 export function proxy(request: NextRequest) {
