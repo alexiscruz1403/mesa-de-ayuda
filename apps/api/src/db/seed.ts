@@ -35,11 +35,13 @@ async function main(): Promise<void> {
           create: { key: 'company_name', value: 'HelpDesk Demo' },
           update: {},
         });
-        await tx.setting.upsert({
-          where: { key: 'reopen_window_days' },
-          create: { key: 'reopen_window_days', value: 7 },
-          update: {},
-        });
+        for (const [key, value] of [
+          ['reopen_window_days', 7],
+          ['auto_close_days', 7],
+          ['auto_escalate_urgent', true],
+        ] as const) {
+          await tx.setting.upsert({ where: { key }, create: { key, value }, update: {} });
+        }
         // Numbers start again at #1001 on every reload of the demo.
         await tx.$executeRawUnsafe('ALTER SEQUENCE tickets_number_seq RESTART WITH 1001');
 
@@ -156,6 +158,10 @@ async function main(): Promise<void> {
           billingId: billing.id,
           teams: { level1, level2, payments },
         });
+
+        await seedCannedResponses(tx, [supervisor, ...agents]);
+        await seedCsat(tx);
+        await seedMerges(tx, supervisor.id);
       },
       // ~800 tickets with their history take a few seconds more than Prisma's default 5 s.
       { timeout: 120_000, maxWait: 10_000 },
@@ -174,6 +180,42 @@ type Named = { id: string; name: string };
 type Person = { id: string; fullName: string };
 
 // ─── SLA and rules (stage 4) ──────────────────────────────────────────────────
+
+/** National holidays of Argentina (stage 6): the office calendar does not run on them. */
+const holidays: [string, string][] = [
+  ['2026-01-01', 'Año Nuevo'],
+  ['2026-02-16', 'Carnaval'],
+  ['2026-02-17', 'Carnaval'],
+  ['2026-03-24', 'Día de la Memoria'],
+  ['2026-04-02', 'Día del Veterano y de los Caídos en Malvinas'],
+  ['2026-04-03', 'Viernes Santo'],
+  ['2026-05-01', 'Día del Trabajador'],
+  ['2026-05-25', 'Revolución de Mayo'],
+  ['2026-06-15', 'Paso a la Inmortalidad de Güemes'],
+  ['2026-06-20', 'Paso a la Inmortalidad de Belgrano'],
+  ['2026-07-09', 'Día de la Independencia'],
+  ['2026-08-17', 'Paso a la Inmortalidad de San Martín'],
+  ['2026-10-12', 'Día del Respeto a la Diversidad Cultural'],
+  ['2026-11-23', 'Día de la Soberanía Nacional'],
+  ['2026-12-08', 'Inmaculada Concepción de María'],
+  ['2026-12-25', 'Navidad'],
+  ['2027-01-01', 'Año Nuevo'],
+  ['2027-02-08', 'Carnaval'],
+  ['2027-02-09', 'Carnaval'],
+  ['2027-03-24', 'Día de la Memoria'],
+  ['2027-03-26', 'Viernes Santo'],
+  ['2027-04-02', 'Día del Veterano y de los Caídos en Malvinas'],
+  ['2027-05-01', 'Día del Trabajador'],
+  ['2027-05-25', 'Revolución de Mayo'],
+  ['2027-06-17', 'Paso a la Inmortalidad de Güemes'],
+  ['2027-06-20', 'Paso a la Inmortalidad de Belgrano'],
+  ['2027-07-09', 'Día de la Independencia'],
+  ['2027-08-16', 'Paso a la Inmortalidad de San Martín'],
+  ['2027-10-11', 'Día del Respeto a la Diversidad Cultural'],
+  ['2027-11-22', 'Día de la Soberanía Nacional'],
+  ['2027-12-08', 'Inmaculada Concepción de María'],
+  ['2027-12-25', 'Navidad'],
+];
 
 type Policies = Record<'low' | 'medium' | 'high' | 'urgent', PolicyLike>;
 
@@ -195,8 +237,14 @@ async function seedSla(tx: Tx): Promise<Policies> {
       name: 'Lunes a viernes de 9 a 18',
       timezone: calendar.timezone,
       slots: { createMany: { data: [...calendar.slots] } },
+      holidays: {
+        createMany: {
+          data: holidays.map(([date, name]) => ({ date: new Date(`${date}T00:00:00Z`), name })),
+        },
+      },
     },
   });
+  calendar.holidays = new Set(holidays.map(([date]) => date));
   const specs = [
     ['urgent', 'Urgente', 30, 4 * 60, false],
     ['high', 'Alta', 60, 8 * 60, true],
@@ -771,6 +819,148 @@ function slaColumns(
       ? settled(at.resolvedAt, resolutionDue)
       : stateAt(evaluatedAt, dates.resolutionWarnAt!, resolutionDue),
   };
+}
+
+// ─── Improvements (stage 6) ───────────────────────────────────────────────────
+
+/** Four shared canned responses and one or two of each agent's own (RF-23). */
+async function seedCannedResponses(tx: Tx, staff: Person[]): Promise<void> {
+  const shared: [string, string][] = [
+    [
+      'Saludo inicial',
+      'Hola {{customer.firstName}}, gracias por escribirnos. Soy {{agent.firstName}} y voy a ' +
+        'ocuparme de tu consulta {{ticket.number}}. En un rato te cuento cómo seguimos.',
+    ],
+    [
+      'Pedir más detalles',
+      'Hola {{customer.firstName}}, para avanzar con «{{ticket.subject}}» necesitamos un poco más ' +
+        'de información:\n\n- ¿Qué pasos seguiste antes del error?\n- ¿Desde qué navegador o ' +
+        'dispositivo?\n- Si podés, adjuntá una captura de pantalla.',
+    ],
+    [
+      'Restablecer contraseña',
+      'Hola {{customer.firstName}}, podés restablecer tu contraseña desde «¿Olvidaste tu ' +
+        'contraseña?» en la pantalla de ingreso. Te llega un enlace a {{customer.email}} que vale ' +
+        'por una hora.',
+    ],
+    [
+      'Cierre',
+      '¡Listo, {{customer.firstName}}! Damos por resuelta la consulta {{ticket.number}}. Si algo ' +
+        'sigue sin funcionar, respondé este mensaje y la retomamos.\n\nSaludos,\n{{agent.name}}',
+    ],
+  ];
+  await tx.cannedResponse.createMany({
+    data: shared.map(([title, body]) => ({ title, body, ownerUserId: null })),
+  });
+  const own = [
+    ['Seguimiento', 'Hola {{customer.firstName}}, ¿pudiste probar lo que te sugerimos?'],
+    [
+      'Derivación a facturación',
+      'Hola {{customer.firstName}}, derivé tu consulta al equipo de facturación de ' +
+        '{{company.name}}: te responden en este mismo ticket.',
+    ],
+  ] as const;
+  await tx.cannedResponse.createMany({
+    data: staff.flatMap((person, i) =>
+      own.slice(0, i % 2 === 0 ? 2 : 1).map(([title, body]) => ({
+        title,
+        body,
+        ownerUserId: person.id,
+      })),
+    ),
+  });
+}
+
+const csatComments: Record<number, string[]> = {
+  1: ['Tardaron demasiado y el problema sigue.', 'No me resolvieron nada.'],
+  2: ['La respuesta fue confusa.', 'Tuve que explicar todo dos veces.'],
+  3: ['Se resolvió, pero tardó bastante.', 'Bien, aunque esperaba algo más rápido.'],
+  4: ['Buena atención, gracias.', 'Resolvieron rápido.'],
+  5: ['¡Excelente atención!', 'Súper claros y rápidos, gracias.', 'Muy amables.'],
+};
+
+/** About 60 % of the resolved tickets were rated, mostly 4 and 5 (RF-47). */
+async function seedCsat(tx: Tx): Promise<void> {
+  const resolved = await tx.ticket.findMany({
+    where: { resolvedAt: { not: null } },
+    select: { id: true, customerId: true, resolvedAt: true },
+  });
+  const now = Date.now();
+  const ratings: Prisma.CsatRatingCreateManyInput[] = [];
+  const events: Prisma.TicketEventCreateManyInput[] = [];
+  for (const ticket of resolved) {
+    if (!faker.datatype.boolean({ probability: 0.6 })) continue;
+    const rating = faker.helpers.weightedArrayElement([
+      { value: 5, weight: 52 },
+      { value: 4, weight: 28 },
+      { value: 3, weight: 11 },
+      { value: 2, weight: 5 },
+      { value: 1, weight: 4 },
+    ]);
+    const createdAt = new Date(
+      Math.min(
+        ticket.resolvedAt!.getTime() + faker.number.int({ min: 5, max: 36 * 60 }) * MINUTE,
+        now - MINUTE,
+      ),
+    );
+    const comment = faker.helpers.maybe(() => faker.helpers.arrayElement(csatComments[rating]!), {
+      probability: 0.4,
+    });
+    ratings.push({ ticketId: ticket.id, rating, comment: comment ?? null, createdAt });
+    events.push({
+      ticketId: ticket.id,
+      actorType: 'customer',
+      actorCustomerId: ticket.customerId,
+      type: 'csat_rated',
+      data: { rating },
+      createdAt,
+    });
+  }
+  await insertInBatches(ratings, (data) => tx.csatRating.createMany({ data }));
+  await insertInBatches(events, (data) => tx.ticketEvent.createMany({ data }));
+  console.log(`Seeded ${ratings.length} CSAT ratings.`);
+}
+
+/** Two customers wrote twice about the same thing: the supervisor merged the duplicates (RF-18). */
+async function seedMerges(tx: Tx, supervisorId: string): Promise<void> {
+  const open = await tx.ticket.findMany({
+    where: { status: { in: ['open', 'pending'] }, csat: null },
+    select: { id: true, number: true, subject: true, customerId: true, createdAt: true },
+    orderBy: { createdAt: 'asc' },
+  });
+  const byCustomer = new Map<string, typeof open>();
+  for (const ticket of open) {
+    byCustomer.set(ticket.customerId, [...(byCustomer.get(ticket.customerId) ?? []), ticket]);
+  }
+  const pairs = [...byCustomer.values()].filter((list) => list.length >= 2).slice(0, 2);
+  for (const [target, source] of pairs as [(typeof open)[number], (typeof open)[number]][]) {
+    const at = new Date(Math.max(source.createdAt.getTime() + HOUR, Date.now() - 2 * HOUR));
+    const ref = (t: typeof target) => ({ id: t.id, number: Number(t.number), subject: t.subject });
+    await tx.ticket.update({
+      where: { id: source.id },
+      data: { status: 'closed', closedAt: at, mergedIntoId: target.id, updatedAt: at },
+    });
+    await tx.ticketEvent.createMany({
+      data: [
+        {
+          ticketId: source.id,
+          actorType: 'user',
+          actorUserId: supervisorId,
+          type: 'merged_into',
+          data: { to: ref(target) },
+          createdAt: at,
+        },
+        {
+          ticketId: target.id,
+          actorType: 'user',
+          actorUserId: supervisorId,
+          type: 'merged_from',
+          data: { from: ref(source) },
+          createdAt: at,
+        },
+      ],
+    });
+  }
 }
 
 main().catch((error: unknown) => {

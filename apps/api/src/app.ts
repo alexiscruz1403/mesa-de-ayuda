@@ -20,6 +20,8 @@ import { authRoutes } from './modules/auth/auth.routes';
 import { automationRoutes } from './modules/automation/automation.routes';
 import { AutomationService } from './modules/automation/automation.service';
 import { AuthService } from './modules/auth/auth.service';
+import { cannedRoutes } from './modules/canned/canned.routes';
+import { CannedService } from './modules/canned/canned.service';
 import { catalogRoutes } from './modules/catalog/catalog.routes';
 import { CatalogService } from './modules/catalog/catalog.service';
 import { customersRoutes } from './modules/customers/customers.routes';
@@ -117,7 +119,13 @@ export function createApp(deps: AppDeps): Express {
       rateLimit,
     }),
   );
-  api.use(settingsRoutes({ db: deps.db, attachmentsEnabled: deps.storage !== null }));
+  api.use(
+    settingsRoutes({
+      db: deps.db,
+      attachmentsEnabled: deps.storage !== null,
+      authenticate: auth,
+    }),
+  );
   api.use(usersRoutes(usersService, auth));
   api.use(organizationRoutes(organizationService, auth));
   api.use(ticketsRoutes(ticketsService, auth));
@@ -128,6 +136,7 @@ export function createApp(deps: AppDeps): Express {
   api.use(notificationsRoutes(notificationsService, auth));
   api.use(customersRoutes(customersService, auth));
   api.use(catalogRoutes(catalogService, auth));
+  api.use(cannedRoutes(new CannedService(deps.db), auth));
   api.use(slaRoutes(slaService, auth));
   api.use(automationRoutes(automationService, auth));
   api.use(reportsRoutes(reportsService, auth));

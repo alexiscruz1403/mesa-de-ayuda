@@ -17,16 +17,22 @@ export function KpiCard({
   value,
   delta,
   days,
+  hint,
 }: {
   label: string;
   value: string;
   delta: Delta | null;
   days: number;
+  /** Extra context next to the label, e.g. how many answers a score averages. */
+  hint?: string;
 }) {
   const Arrow = delta ? arrows[delta.direction] : null;
   return (
     <div className="flex min-w-0 flex-col gap-1.5 rounded-lg bg-surface p-4 shadow-ring">
-      <p className="truncate text-[12.5px] font-medium text-ink-2">{label}</p>
+      <p className="truncate text-[12.5px] font-medium text-ink-2">
+        {label}
+        {hint ? <span className="font-normal text-ink-3"> · {hint}</span> : null}
+      </p>
       <p className="text-[26px] leading-[1.15] font-semibold tracking-[-0.035em] tabular-nums">
         {value}
       </p>

@@ -39,6 +39,13 @@ export const consoleNav: NavGroup[] = [
       { label: 'Clientes', href: '/app/customers', icon: Users },
       { label: 'Dashboard', href: '/app/dashboard', icon: ChartColumn },
       { label: 'Notificaciones', href: '/app/notifications', icon: Bell },
+      // Supervisors and admins reach it from the administration group.
+      {
+        label: 'Respuestas predefinidas',
+        href: '/app/admin/canned',
+        icon: MessagesSquare,
+        roles: ['agent'],
+      },
     ],
   },
   {

@@ -13,6 +13,8 @@ import {
   MessageSquare,
   TicketPlus,
   UserCheck,
+  ArrowUpRight,
+  Star,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -45,6 +47,10 @@ function iconOf(n: Notification): LucideIcon {
       return Timer;
     case 'sla_breached':
       return TriangleAlert;
+    case 'ticket_escalated':
+      return ArrowUpRight;
+    case 'csat_received':
+      return Star;
     default:
       return UserCheck;
   }

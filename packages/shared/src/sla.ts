@@ -43,11 +43,27 @@ export const businessHourSlotSchema = z
   });
 export type BusinessHourSlot = z.infer<typeof businessHourSlotSchema>;
 
+/** A day off in the calendar's zone (stage 6): the SLA clock does not run on it. */
+export const holidaySchema = z.object({
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Usá el formato AAAA-MM-DD')
+    .refine((value) => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)), 'Fecha inválida'),
+  name: z
+    .string()
+    .trim()
+    .min(2, 'Usá al menos 2 caracteres')
+    .max(100, 'Usá como máximo 100 caracteres'),
+});
+export type Holiday = z.infer<typeof holidaySchema>;
+
 export const businessHoursSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   timezone: z.string(),
   slots: z.array(businessHourSlotSchema),
+  /** Ordered by date. */
+  holidays: z.array(holidaySchema),
   /** Policies that use this calendar: it cannot be deleted while > 0. */
   policyCount: z.number().int(),
 });
@@ -78,8 +94,20 @@ export const saveBusinessHoursSchema = z
         'Elegí una zona horaria válida (ej. America/Argentina/Buenos_Aires)',
       ),
     slots: z.array(businessHourSlotSchema).min(1, 'Agregá al menos una franja').max(28),
+    holidays: z.array(holidaySchema).max(60, 'Usá como máximo 60 feriados').default([]),
   })
   .superRefine((value, ctx) => {
+    const seen = new Set<string>();
+    value.holidays.forEach((holiday, index) => {
+      if (seen.has(holiday.date)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['holidays', index, 'date'],
+          message: 'Esa fecha ya está en la lista',
+        });
+      }
+      seen.add(holiday.date);
+    });
     const bad = findOverlappingSlot(value.slots);
     if (bad >= 0) {
       ctx.addIssue({

@@ -40,17 +40,23 @@ export const slaTicketSelect = {
 } satisfies Prisma.TicketSelect;
 
 const policyInclude = {
-  businessHours: { include: { slots: true } },
+  businessHours: { include: { slots: true, holidays: { select: { date: true } } } },
 } satisfies Prisma.SlaPolicyInclude;
 type PolicyRow = Prisma.SlaPolicyGetPayload<{ include: typeof policyInclude }>;
 
 const hoursInclude = {
   slots: { orderBy: [{ dayOfWeek: 'asc' }, { startMinute: 'asc' }] },
+  holidays: { orderBy: { date: 'asc' } },
   _count: { select: { policies: true } },
 } satisfies Prisma.BusinessHoursInclude;
 type HoursRow = Prisma.BusinessHoursGetPayload<{ include: typeof hoursInclude }>;
 
 type Client = Db | Prisma.TransactionClient;
+
+/** `date` columns come back as UTC midnight. */
+const toIsoDate = (date: Date) => date.toISOString().slice(0, 10);
+const holidayRows = (holidays: SaveBusinessHoursInput['holidays']) =>
+  holidays.map((h) => ({ date: new Date(`${h.date}T00:00:00Z`), name: h.name }));
 
 function toPolicyLike(row: PolicyRow): PolicyLike {
   return {
@@ -58,7 +64,11 @@ function toPolicyLike(row: PolicyRow): PolicyLike {
     firstResponseMinutes: row.firstResponseMinutes,
     resolutionMinutes: row.resolutionMinutes,
     calendar: row.businessHours
-      ? { timezone: row.businessHours.timezone, slots: row.businessHours.slots }
+      ? {
+          timezone: row.businessHours.timezone,
+          slots: row.businessHours.slots,
+          holidays: new Set(row.businessHours.holidays.map((h) => toIsoDate(h.date))),
+        }
       : null,
   };
 }
@@ -87,6 +97,7 @@ function toHoursDto(row: HoursRow): BusinessHours {
       startMinute,
       endMinute,
     })),
+    holidays: row.holidays.map((h) => ({ date: toIsoDate(h.date), name: h.name })),
     policyCount: row._count.policies,
   };
 }
@@ -254,6 +265,7 @@ export class SlaService {
         name: input.name,
         timezone: input.timezone,
         slots: { createMany: { data: input.slots } },
+        holidays: { createMany: { data: holidayRows(input.holidays) } },
       },
       include: hoursInclude,
     });
@@ -266,12 +278,14 @@ export class SlaService {
       const existing = await tx.businessHours.findUnique({ where: { id } });
       if (!existing) throw hoursNotFound();
       await tx.businessHourSlot.deleteMany({ where: { businessHoursId: id } });
+      await tx.holiday.deleteMany({ where: { businessHoursId: id } });
       return tx.businessHours.update({
         where: { id },
         data: {
           name: input.name,
           timezone: input.timezone,
           slots: { createMany: { data: input.slots } },
+          holidays: { createMany: { data: holidayRows(input.holidays) } },
         },
         include: hoursInclude,
       });

@@ -64,6 +64,9 @@ export const reportMetricsSchema = z.object({
   avgResolutionMinutes: z.number().nullable(),
   /** Resolution SLA compliance of the tickets created in the range. */
   slaCompliance: rateSchema,
+  /** Mean CSAT (1 to 5) of the ratings given in the range (stage 6). */
+  csatAverage: z.number().nullable(),
+  csatResponses: z.number().int(),
 });
 export type ReportMetrics = z.infer<typeof reportMetricsSchema>;
 
@@ -101,6 +104,7 @@ export const agentReportRowSchema = z.object({
   avgFirstResponseMinutes: z.number().nullable(),
   avgResolutionMinutes: z.number().nullable(),
   slaCompliance: rateSchema,
+  csatAverage: z.number().nullable(),
   /** Active tickets assigned right now. */
   openLoad: z.number().int(),
 });

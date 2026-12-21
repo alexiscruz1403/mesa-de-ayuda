@@ -14,6 +14,8 @@ export interface CalendarSlot {
 export interface Calendar {
   timezone: string;
   slots: readonly CalendarSlot[];
+  /** Local dates (`YYYY-MM-DD`) with no business time at all (stage 6). */
+  holidays?: ReadonlySet<string>;
 }
 
 const MINUTE = 60_000;
@@ -87,8 +89,12 @@ function addDays(date: LocalDate, days: number): LocalDate {
 const weekDay = (date: LocalDate) =>
   new Date(Date.UTC(date.year, date.month - 1, date.day)).getUTCDay();
 
-/** The working intervals of a local date, as instants, in order. */
+const pad = (n: number) => String(n).padStart(2, '0');
+const isoDate = (date: LocalDate) => `${date.year}-${pad(date.month)}-${pad(date.day)}`;
+
+/** The working intervals of a local date, as instants, in order. Holidays have none. */
 function intervalsOn(date: LocalDate, calendar: Calendar): [number, number][] {
+  if (calendar.holidays?.has(isoDate(date))) return [];
   const day = weekDay(date);
   return calendar.slots
     .filter((slot) => slot.dayOfWeek === day)

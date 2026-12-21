@@ -2,7 +2,9 @@ import {
   addTicketTagSchema,
   assignTicketSchema,
   changeStatusSchema,
+  csatInputSchema,
   listTicketsQuerySchema,
+  mergeTicketSchema,
   updateTicketSchema,
 } from '@helpdesk/shared';
 import { type RequestHandler, Router } from 'express';
@@ -63,6 +65,18 @@ export function ticketsRoutes(service: TicketsService, authenticate: RequestHand
     authorize('tickets:update'),
     validate({ params: tagParamsSchema }),
     c.removeTag,
+  );
+  router.post(
+    '/tickets/:number/merge',
+    staffOnly,
+    authorize('tickets:merge'),
+    validate({ params: numberParamsSchema, body: mergeTicketSchema }),
+    c.merge,
+  );
+  router.post(
+    '/tickets/:number/csat',
+    validate({ params: numberParamsSchema, body: csatInputSchema }),
+    c.rate,
   );
   router.get('/tickets/:number/activity', staffOnly, byNumber, c.activity);
   router.get('/tickets/:number/timeline', byNumber, c.timeline);

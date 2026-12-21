@@ -41,6 +41,11 @@ export const ticketSummarySchema = z.object({
   slaPausedAt: z.iso.datetime().nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
+  /**
+   * Full-text matches of `?q=` (stage 6): the subject and a fragment of the description, with the
+   * matched words between `HIGHLIGHT_START` and `HIGHLIGHT_END`. Absent without a text search.
+   */
+  highlight: z.object({ subject: z.string(), snippet: z.string().nullable() }).optional(),
 });
 export type TicketSummary = z.infer<typeof ticketSummarySchema>;
 
@@ -51,6 +56,16 @@ export const ticketDetailSchema = ticketSummarySchema.extend({
   firstRespondedAt: z.iso.datetime().nullable(),
   resolvedAt: z.iso.datetime().nullable(),
   closedAt: z.iso.datetime().nullable(),
+  /** Set when the ticket was merged into another one (it is closed then). */
+  mergedInto: z.object({ number: z.number().int(), subject: z.string() }).nullable(),
+  /** The customer's satisfaction rating (RF-47), once given. */
+  csat: z
+    .object({
+      rating: z.number().int().min(1).max(5),
+      comment: z.string().nullable(),
+      createdAt: z.iso.datetime(),
+    })
+    .nullable(),
 });
 export type TicketDetail = z.infer<typeof ticketDetailSchema>;
 
@@ -75,6 +90,12 @@ export const ticketEventTypes = [
   'sla_met',
   'rule_applied',
   'auto_assigned',
+  // Stage 6: improvements.
+  'auto_closed',
+  'escalated',
+  'merged_into',
+  'merged_from',
+  'csat_rated',
 ] as const;
 export type TicketEventType = (typeof ticketEventTypes)[number];
 
@@ -83,6 +104,10 @@ export const customerVisibleEventTypes: readonly TicketEventType[] = [
   'created',
   'status_changed',
   'reopened',
+  'auto_closed',
+  'merged_into',
+  'merged_from',
+  'csat_rated',
 ];
 
 export const ticketEventSchema = z.object({
@@ -177,6 +202,51 @@ export type AssignTicketInput = z.infer<typeof assignTicketSchema>;
 export const addTicketTagSchema = z.object({ tagId: z.uuid('Elegí una etiqueta') });
 export type AddTicketTagInput = z.infer<typeof addTicketTagSchema>;
 
+/** `POST /tickets/:number/merge`: closes this ticket into another one of the same customer. */
+export const mergeTicketSchema = z.object({
+  targetNumber: z.coerce
+    .number({ error: 'Escribí el número del ticket' })
+    .int('Escribí el número del ticket')
+    .positive('Escribí el número del ticket'),
+});
+export type MergeTicketInput = z.infer<typeof mergeTicketSchema>;
+
+/** `POST /tickets/:number/csat` (RF-47). */
+export const csatInputSchema = z.object({
+  rating: z.number().int().min(1, 'Elegí de 1 a 5').max(5, 'Elegí de 1 a 5'),
+  comment: z
+    .string()
+    .trim()
+    .max(1000, 'Usá como máximo 1000 caracteres')
+    .optional()
+    .transform((v) => (v ? v : undefined)),
+});
+export type CsatInput = z.infer<typeof csatInputSchema>;
+
+// ─── Search highlight ─────────────────────────────────────────────────────────
+
+/** Markers around matched words in `highlight` (control characters: never in real text). */
+export const HIGHLIGHT_START = '\u0001';
+export const HIGHLIGHT_END = '\u0002';
+
+/** Splits a highlighted string into plain and matched parts, so the UI renders `<mark>` safely. */
+export function splitHighlight(text: string): { text: string; match: boolean }[] {
+  const parts: { text: string; match: boolean }[] = [];
+  let match = false;
+  let current = '';
+  for (const char of text) {
+    if (char === HIGHLIGHT_START || char === HIGHLIGHT_END) {
+      if (current) parts.push({ text: current, match });
+      current = '';
+      match = char === HIGHLIGHT_START;
+      continue;
+    }
+    current += char;
+  }
+  if (current) parts.push({ text: current, match });
+  return parts;
+}
+
 // ─── Inbox query (RF-14, RF-15) ───────────────────────────────────────────────
 
 export const ticketViews = ['mine', 'unassigned', 'sla_risk', 'breached', 'all'] as const;
@@ -225,6 +295,8 @@ export type ViewCounts = z.infer<typeof viewCountsSchema>;
 // ─── Status rules (RF-11, RF-16) ──────────────────────────────────────────────
 
 export const DEFAULT_REOPEN_WINDOW_DAYS = 7;
+/** Resolved tickets close by themselves after these days (0 turns it off). */
+export const DEFAULT_AUTO_CLOSE_DAYS = 7;
 
 export type StatusChangeCheck =
   { ok: true } | { ok: false; reason: 'same' | 'closed' | 'not_allowed' | 'reopen_window' };

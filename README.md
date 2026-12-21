@@ -49,6 +49,16 @@ typing indicators and status changes arrive live.
 - **Dashboard**: created vs. resolved, first-response and resolution times, SLA compliance against
   a 90 % goal, backlog by status, agent ranking and SLA by priority and team, with the previous
   period for comparison. Agents see their own numbers.
+- **Canned responses**: shared and personal replies with variables (`{{customer.firstName}}`,
+  `{{ticket.number}}`…), inserted from the composer with a searchable picker.
+- **Full-text search** in Spanish (accents and word forms don't matter), with the matches
+  highlighted in the inbox.
+- **Customer satisfaction**: customers rate a resolved ticket from 1 to 5; the average shows on the
+  dashboard and per agent.
+- **Ticket lifecycle**: resolved tickets close by themselves after a configurable number of days;
+  urgent tickets that breach their SLA move to another agent of the team; duplicates can be merged
+  into the customer's other ticket.
+- **CSV export** of the period's tickets from the dashboard, and **holidays** in the business hours.
 - **Roles**: admin, supervisor, agent and customer, checked by the API on every endpoint.
 
 ## Architecture

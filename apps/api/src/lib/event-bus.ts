@@ -39,6 +39,14 @@ export interface DomainEvents {
   'ticket.read': { ticket: TicketRef; receipt: ReadReceipt };
   'presence.changed': { userId: string; presence: PresenceStatus };
   'notification.created': { userId: string; notification: Notification };
+  /** The customer rated the service (RF-47, stage 6). */
+  'ticket.rated': { ticket: TicketRef; rating: number; comment: string | null };
+  /** An urgent ticket past its SLA moved to another agent of its team (RF-42, stage 6). */
+  'ticket.escalated': {
+    ticket: TicketRef;
+    from: { id: string; name: string } | null;
+    to: { id: string; name: string };
+  };
   /** The SLA job raised a state (RF-36): 80 % reached or due date passed. */
   'ticket.sla': {
     ticket: TicketRef;

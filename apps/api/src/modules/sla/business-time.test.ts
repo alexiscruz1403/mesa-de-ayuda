@@ -134,3 +134,41 @@ describe('businessMinutesBetween', () => {
     }
   });
 });
+
+describe('holidays', () => {
+  /** Tuesday 2025-01-07 and Wednesday 2025-01-08 off. */
+  const withHolidays: Calendar = { ...office, holidays: new Set(['2025-01-07', '2025-01-08']) };
+
+  it('skips a holiday in the middle of the count', () => {
+    expect(addBusinessMinutes(ba('2025-01-06T17:00'), 120, withHolidays)).toEqual(
+      ba('2025-01-09T10:00'),
+    );
+  });
+
+  it('waits until the next working day when it starts on a holiday', () => {
+    expect(addBusinessMinutes(ba('2025-01-07T10:00'), 30, withHolidays)).toEqual(
+      ba('2025-01-09T09:30'),
+    );
+  });
+
+  it('joins a holiday with the weekend', () => {
+    const friday: Calendar = { ...office, holidays: new Set(['2025-01-10']) };
+    expect(addBusinessMinutes(ba('2025-01-09T17:00'), 120, friday)).toEqual(ba('2025-01-13T10:00'));
+  });
+
+  it('uses the local date of the zone, not UTC', () => {
+    // 2025-01-07T22:00 in Buenos Aires is already the 8th in UTC: the 7th still counts as a holiday.
+    const tuesday: Calendar = {
+      timezone: office.timezone,
+      slots: [{ dayOfWeek: 2, startMinute: 20 * H, endMinute: 24 * H }],
+      holidays: new Set(['2025-01-07']),
+    };
+    expect(addBusinessMinutes(ba('2025-01-07T21:00'), 60, tuesday)).toEqual(ba('2025-01-14T21:00'));
+  });
+
+  it('counts no business time on holidays', () => {
+    expect(
+      businessMinutesBetween(ba('2025-01-06T17:00'), ba('2025-01-09T10:00'), withHolidays),
+    ).toBe(120);
+  });
+});

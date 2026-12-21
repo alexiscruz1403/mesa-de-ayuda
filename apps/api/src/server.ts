@@ -10,6 +10,7 @@ import { createStorage } from './lib/storage';
 import { startJobs } from './jobs/scheduler';
 import type { AutomationService } from './modules/automation/automation.service';
 import { runSlaCheck } from './modules/sla/sla.job';
+import { runAutoClose } from './modules/tickets/auto-close.job';
 import { createRealtime } from './realtime/socket';
 
 /** One Node process: Express, Socket.IO and the background jobs share this http.Server. */
@@ -61,6 +62,8 @@ async function main(): Promise<void> {
         schedule: '* * * * *',
         run: async () => automation?.drainQueue(),
       },
+      // RF-17: hourly is enough for a limit counted in days.
+      { name: 'auto-close', schedule: '0 * * * *', run: () => runAutoClose(prisma, bus) },
     ],
     logger,
   );

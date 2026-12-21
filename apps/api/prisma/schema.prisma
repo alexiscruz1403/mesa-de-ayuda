@@ -124,6 +124,7 @@ model User {
   attachments         Attachment[]
   ticketReads         TicketRead[]
   notifications       Notification[]
+  cannedResponses     CannedResponse[]
 
   @@map("users")
 }
@@ -285,48 +286,55 @@ model Tag {
 // ─── Tickets (stage 2) ────────────────────────────────────────────────────────
 
 model Ticket {
-  id                    String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id                    String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// Readable correlative number (#1042). The sequence starts at 1001 (see the migration).
-  number                BigInt         @unique @default(autoincrement())
-  subject               String         @db.VarChar(200)
+  number                BigInt                   @unique @default(autoincrement())
+  subject               String                   @db.VarChar(200)
   description           String
-  status                TicketStatus   @default(new)
-  priority              TicketPriority @default(medium)
-  channel               TicketChannel  @default(portal)
-  customerId            String         @map("customer_id") @db.Uuid
-  categoryId            String?        @map("category_id") @db.Uuid
-  departmentId          String?        @map("department_id") @db.Uuid
-  teamId                String?        @map("team_id") @db.Uuid
-  assigneeId            String?        @map("assignee_id") @db.Uuid
-  createdByUserId       String?        @map("created_by_user_id") @db.Uuid
+  status                TicketStatus             @default(new)
+  priority              TicketPriority           @default(medium)
+  channel               TicketChannel            @default(portal)
+  customerId            String                   @map("customer_id") @db.Uuid
+  categoryId            String?                  @map("category_id") @db.Uuid
+  departmentId          String?                  @map("department_id") @db.Uuid
+  teamId                String?                  @map("team_id") @db.Uuid
+  assigneeId            String?                  @map("assignee_id") @db.Uuid
+  createdByUserId       String?                  @map("created_by_user_id") @db.Uuid
   /// SLA (stage 4, SPEC §5.5). Due dates come from the policy of the ticket's priority.
-  slaPolicyId           String?        @map("sla_policy_id") @db.Uuid
-  firstResponseDueAt    DateTime?      @map("first_response_due_at") @db.Timestamptz
-  resolutionDueAt       DateTime?      @map("resolution_due_at") @db.Timestamptz
+  slaPolicyId           String?                  @map("sla_policy_id") @db.Uuid
+  firstResponseDueAt    DateTime?                @map("first_response_due_at") @db.Timestamptz
+  resolutionDueAt       DateTime?                @map("resolution_due_at") @db.Timestamptz
   /// 80 % of the time in business minutes: from here the SLA is «en riesgo».
-  firstResponseWarnAt   DateTime?      @map("first_response_warn_at") @db.Timestamptz
-  resolutionWarnAt      DateTime?      @map("resolution_warn_at") @db.Timestamptz
-  firstRespondedAt      DateTime?      @map("first_responded_at") @db.Timestamptz
+  firstResponseWarnAt   DateTime?                @map("first_response_warn_at") @db.Timestamptz
+  resolutionWarnAt      DateTime?                @map("resolution_warn_at") @db.Timestamptz
+  firstRespondedAt      DateTime?                @map("first_responded_at") @db.Timestamptz
   /// Set while the clock stops (pending, on_hold, resolved).
-  slaPausedAt           DateTime?      @map("sla_paused_at") @db.Timestamptz
+  slaPausedAt           DateTime?                @map("sla_paused_at") @db.Timestamptz
   /// Business minutes spent paused so far; they push the due dates forward.
-  slaPausedMinutes      Int            @default(0) @map("sla_paused_minutes")
-  slaFirstResponseState SlaState       @default(ok) @map("sla_first_response_state")
-  slaResolutionState    SlaState       @default(ok) @map("sla_resolution_state")
-  resolvedAt            DateTime?      @map("resolved_at") @db.Timestamptz
-  closedAt              DateTime?      @map("closed_at") @db.Timestamptz
-  lastCustomerMessageAt DateTime?      @map("last_customer_message_at") @db.Timestamptz
-  lastAgentMessageAt    DateTime?      @map("last_agent_message_at") @db.Timestamptz
-  createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt             DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  slaPausedMinutes      Int                      @default(0) @map("sla_paused_minutes")
+  slaFirstResponseState SlaState                 @default(ok) @map("sla_first_response_state")
+  slaResolutionState    SlaState                 @default(ok) @map("sla_resolution_state")
+  resolvedAt            DateTime?                @map("resolved_at") @db.Timestamptz
+  closedAt              DateTime?                @map("closed_at") @db.Timestamptz
+  lastCustomerMessageAt DateTime?                @map("last_customer_message_at") @db.Timestamptz
+  lastAgentMessageAt    DateTime?                @map("last_agent_message_at") @db.Timestamptz
+  /// Stage 6: the ticket was closed into this one (same customer).
+  mergedIntoId          String?                  @map("merged_into_id") @db.Uuid
+  /// Generated from subject + description with the `spanish` and `es_unaccent` configurations (SQL).
+  searchVector          Unsupported("tsvector")? @default(dbgenerated()) @map("search_vector")
+  createdAt             DateTime                 @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime                 @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
-  customer   Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  category   Category?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  department Department?   @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  team       Team?         @relation(fields: [teamId], references: [id], onDelete: SetNull)
-  assignee   User?         @relation("TicketAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
-  createdBy  User?         @relation("TicketCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
-  slaPolicy  SlaPolicy?    @relation(fields: [slaPolicyId], references: [id], onDelete: SetNull)
+  customer      Customer       @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  category      Category?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  department    Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  team          Team?          @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  assignee      User?          @relation("TicketAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdBy     User?          @relation("TicketCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  slaPolicy     SlaPolicy?     @relation(fields: [slaPolicyId], references: [id], onDelete: SetNull)
+  mergedInto    Ticket?        @relation("TicketMerge", fields: [mergedIntoId], references: [id], onDelete: SetNull)
+  mergedFrom    Ticket[]       @relation("TicketMerge")
+  csat          CsatRating?
   tags          TicketTag[]
   events        TicketEvent[]
   messages      Message[]
@@ -340,6 +348,7 @@ model Ticket {
   @@index([customerId, createdAt(sort: Desc)])
   @@index([updatedAt(sort: Desc), id])
   @@index([slaResolutionState, resolutionWarnAt])
+  @@index([searchVector], type: Gin)
   @@map("tickets")
 }
 
@@ -376,7 +385,9 @@ model TicketEvent {
 
 // ─── Conversations (stage 3) ──────────────────────────────────────────────────
 
-/** Ticket thread (RF-19, RF-22). Author matches author_type (CHECK in SQL). */
+/**
+ * Ticket thread (RF-19, RF-22). Author matches author_type (CHECK in SQL).
+ */
 model Message {
   id               String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   ticketId         String     @map("ticket_id") @db.Uuid
@@ -399,7 +410,9 @@ model Message {
   @@map("messages")
 }
 
-/** Files in R2 (RF-25 to RF-27). message_id stays NULL until the message is sent. */
+/**
+ * Files in R2 (RF-25 to RF-27). message_id stays NULL until the message is sent.
+ */
 model Attachment {
   id                   String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   ticketId             String     @map("ticket_id") @db.Uuid
@@ -446,7 +459,9 @@ model TicketRead {
   @@map("ticket_reads")
 }
 
-/** In-app notifications for staff (RF-49). */
+/**
+ * In-app notifications for staff (RF-49).
+ */
 model Notification {
   id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId    String    @map("user_id") @db.Uuid
@@ -465,7 +480,9 @@ model Notification {
 
 // ─── SLA and automation (stage 4) ─────────────────────────────────────────────
 
-/** Working calendar (RF-33). Slots are local times of `timezone`. */
+/**
+ * Working calendar (RF-33). Slots are local times of `timezone`.
+ */
 model BusinessHours {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name      String   @db.VarChar(100)
@@ -475,19 +492,20 @@ model BusinessHours {
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
   slots    BusinessHourSlot[]
+  holidays Holiday[]
   policies SlaPolicy[]
 
   @@map("business_hours")
 }
 
 model BusinessHourSlot {
-  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  businessHoursId String   @map("business_hours_id") @db.Uuid
+  id              String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessHoursId String @map("business_hours_id") @db.Uuid
   /// 0 = Sunday … 6 = Saturday.
-  dayOfWeek       Int      @map("day_of_week") @db.SmallInt
+  dayOfWeek       Int    @map("day_of_week") @db.SmallInt
   /// Minutes from midnight; `end_minute` is exclusive (CHECK in SQL).
-  startMinute     Int      @map("start_minute") @db.SmallInt
-  endMinute       Int      @map("end_minute") @db.SmallInt
+  startMinute     Int    @map("start_minute") @db.SmallInt
+  endMinute       Int    @map("end_minute") @db.SmallInt
 
   businessHours BusinessHours @relation(fields: [businessHoursId], references: [id], onDelete: Cascade)
 
@@ -495,7 +513,9 @@ model BusinessHourSlot {
   @@map("business_hour_slots")
 }
 
-/** RF-32. One active policy per priority (partial unique index in SQL). */
+/**
+ * RF-32. One active policy per priority (partial unique index in SQL).
+ */
 model SlaPolicy {
   id                   String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name                 String         @db.VarChar(100)
@@ -514,7 +534,9 @@ model SlaPolicy {
   @@map("sla_policies")
 }
 
-/** RF-38, RF-39. Conditions and actions are JSON validated with Zod (shared/automation.ts). */
+/**
+ * RF-38, RF-39. Conditions and actions are JSON validated with Zod (shared/automation.ts).
+ */
 model AssignmentRule {
   id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name           String   @db.VarChar(100)
@@ -530,4 +552,56 @@ model AssignmentRule {
 
   @@index([position])
   @@map("assignment_rules")
+}
+
+// ─── Improvements (stage 6) ───────────────────────────────────────────────────
+
+/**
+ * A day off of a working calendar: the SLA clock does not run on it.
+ */
+model Holiday {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessHoursId String   @map("business_hours_id") @db.Uuid
+  /// Local date of the calendar's zone.
+  date            DateTime @db.Date
+  name            String   @db.VarChar(100)
+
+  businessHours BusinessHours @relation(fields: [businessHoursId], references: [id], onDelete: Cascade)
+
+  @@unique([businessHoursId, date])
+  @@map("holidays")
+}
+
+/**
+ * RF-23. `owner_user_id` NULL = shared with every staff member.
+ */
+model CannedResponse {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title       String   @db.VarChar(100)
+  /// Supports {{customer.name}}, {{ticket.number}}… (shared/canned.ts).
+  body        String
+  ownerUserId String?  @map("owner_user_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  owner User? @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+
+  @@index([ownerUserId])
+  @@map("canned_responses")
+}
+
+/**
+ * RF-47. One rating per ticket, 1 to 5 (CHECK in SQL).
+ */
+model CsatRating {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ticketId  String   @unique @map("ticket_id") @db.Uuid
+  rating    Int      @db.SmallInt
+  comment   String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@map("csat_ratings")
 }

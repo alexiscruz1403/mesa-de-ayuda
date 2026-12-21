@@ -904,7 +904,7 @@ apps/api/src/
    - Editar una política no recalcula los tickets abiertos: el cambio aplica a los tickets nuevos y a los que cambian de prioridad.
 6. **Job cada minuto** (`node-cron`):
    - `UPDATE … SET sla_resolution_state = 'warning' WHERE state = 'ok' AND now() >= resolution_warn_at RETURNING id` → evento + notificación al asignado (o al equipo si no hay).
-   - `UPDATE … SET sla_resolution_state = 'breached' WHERE state IN ('ok','warning') AND now() > due RETURNING id` → evento + notificación al asignado y a los líderes del equipo (si no hay, supervisores y admins). Lo mismo para la primera respuesta. Un `urgent` vencido solo notifica; la reasignación automática queda para la Etapa 6.
+   - `UPDATE … SET sla_resolution_state = 'breached' WHERE state IN ('ok','warning') AND now() > due RETURNING id` → evento + notificación al asignado y a los líderes del equipo (si no hay, supervisores y admins). Lo mismo para la primera respuesta. Si además es `urgent` y está activo `auto_escalate_urgent`, se escala una sola vez: pasa al agente del mismo equipo en línea, bajo su límite y con menos carga (sin contar al asignado actual), con un evento `escalated`; el asignado anterior recibe `ticket_escalated` y el nuevo, `ticket_assigned`. Los equipos con asignación manual no se tocan. Los feriados del horario laboral no cuentan como tiempo hábil.
    - Usar `UPDATE … WHERE state = X RETURNING` hace que el job sea idempotente: un ticket solo cambia de estado una vez.
 7. `addBusinessMinutes` es una función pura con tests de casos borde: fin de semana, fuera de horario, cruce de medianoche, zona horaria.
 
@@ -1029,8 +1029,8 @@ Base: `/api/v1`. JSON. Paginación por cursor: `?limit=25&cursor=<opaque>` → `
 | DELETE | `/tickets/:number/tags/:tagId` | Quitar etiqueta | personal |
 | GET | `/tickets/:number/activity` | Historial de eventos | personal |
 | GET | `/tickets/:number/timeline` | Mensajes + eventos combinados | según scope |
-| POST | `/tickets/:number/merge` | Fusionar en otro (post-MVP) | supervisor, admin |
-| POST | `/tickets/:number/csat` | Calificar (post-MVP) | cliente dueño |
+| POST | `/tickets/:number/merge` | Fusionar en otro del mismo cliente (`{ targetNumber }`): el origen se cierra y apunta al destino | supervisor, admin |
+| POST | `/tickets/:number/csat` | Calificar de 1 a 5 con comentario opcional, una vez, si está resuelto o cerrado | cliente dueño |
 | GET | `/tickets/views/counts` | Contadores de vistas rápidas | personal |
 
 ### Mensajes
@@ -1086,13 +1086,14 @@ Base: `/api/v1`. JSON. Paginación por cursor: `?limit=25&cursor=<opaque>` → `
 | GET | `/reports/tickets-over-time` | Serie diaria creados vs. resueltos | supervisor, admin |
 | GET | `/reports/agents` | Ranking por agente | supervisor, admin |
 | GET | `/reports/sla` | Cumplimiento por prioridad y equipo | supervisor, admin |
-| GET | `/reports/export.csv` | Exportación | supervisor, admin |
+| GET | `/reports/export.csv` | Un ticket por fila, creados en el rango (`?from&to&tz&teamId`) | supervisor, admin |
 
 ### Configuración y salud
 | Método | Ruta | Descripción | Acceso |
 |---|---|---|---|
 | GET | `/settings` | Configuración pública (nombre, logo) | Público |
-| PATCH | `/settings` | Editar | admin |
+| GET | `/settings/general` | Nombre de la empresa, días de auto-cierre, ventana de reapertura y escalamiento de urgentes | admin |
+| PATCH | `/settings` | Editar cualquiera de esos campos (la ventana no puede superar el auto-cierre) | admin |
 | GET | `/health` | Estado del servicio y de la DB | Público |
 | GET | `/docs` | Swagger UI | Público (o solo en dev) |
 
@@ -1276,14 +1277,14 @@ Estimaciones para una persona trabajando a tiempo parcial. **MVP = Etapas 0 a 5.
 - **Entregable: MVP publicado y enlazado en el portfolio.**
 
 ### Etapa 6: Mejoras (post-MVP) · opcional
-- [ ] Respuestas predefinidas con variables.
-- [ ] Encuesta CSAT al resolver + métrica en el dashboard.
-- [ ] Auto-cierre de tickets resueltos y ventana de reapertura.
-- [ ] Escalamiento automático de urgentes vencidos.
-- [ ] Búsqueda de texto completo (`tsvector`) con resaltado.
-- [ ] Exportación CSV.
-- [ ] Fusionar tickets duplicados.
-- [ ] Feriados en el horario laboral.
+- [x] Respuestas predefinidas con variables.
+- [x] Encuesta CSAT al resolver + métrica en el dashboard.
+- [x] Auto-cierre de tickets resueltos y ventana de reapertura.
+- [x] Escalamiento automático de urgentes vencidos.
+- [x] Búsqueda de texto completo (`tsvector`) con resaltado.
+- [x] Exportación CSV.
+- [x] Fusionar tickets duplicados.
+- [x] Feriados en el horario laboral.
 
 ### Etapa 7: Extras para destacar · opcional
 - [ ] Widget de chat embebible (un `<script>` que cualquier web puede pegar) que crea tickets con canal `chat`.

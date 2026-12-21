@@ -57,7 +57,7 @@ function candidatesOf(tx: Tx | Db, teamId: string) {
              WHERE t.assignee_id = u.id
                AND t.status IN ('new', 'open', 'pending', 'on_hold')) AS "activeTickets",
            (SELECT max(e.created_at) FROM ticket_events e
-             WHERE e.type IN ('assigned', 'auto_assigned')
+             WHERE e.type IN ('assigned', 'auto_assigned', 'escalated')
                AND e.data -> 'to' ->> 'id' = u.id::text) AS "lastAssignedAt"
       FROM team_members m
       JOIN users u ON u.id = m.user_id
@@ -70,6 +70,14 @@ function candidatesOf(tx: Tx | Db, teamId: string) {
 export type AssignOutcome =
   | { assigned: true; assignee: { id: string; name: string }; strategy: AssignStrategy }
   | { assigned: false; reason: 'not_eligible' | 'manual' | 'no_candidates' };
+
+export type EscalateOutcome =
+  | {
+      escalated: true;
+      from: { id: string; name: string } | null;
+      to: { id: string; name: string };
+    }
+  | { escalated: false; reason: 'not_eligible' | 'already' | 'manual' | 'no_candidates' };
 
 export class Assigner {
   constructor(private readonly db: Db) {}
@@ -162,5 +170,67 @@ export class Assigner {
           strategy: team.assignStrategy,
         }
       : { assigned: false, reason: 'no_candidates' };
+  }
+
+  /**
+   * RF-42 (stage 6): an urgent ticket past its SLA moves to the least loaded available agent of
+   * its team other than the current one. Once per ticket; teams that assign by hand keep it.
+   */
+  async escalate(
+    ticketId: string,
+    target: 'first_response' | 'resolution',
+  ): Promise<EscalateOutcome> {
+    return this.db.$transaction(async (tx) => {
+      const ticket = await tx.ticket.findUnique({
+        where: { id: ticketId },
+        select: {
+          teamId: true,
+          status: true,
+          assignee: { select: { id: true, fullName: true } },
+          _count: { select: { events: { where: { type: 'escalated' } } } },
+        },
+      });
+      if (!ticket?.teamId || !['new', 'open'].includes(ticket.status)) {
+        return { escalated: false, reason: 'not_eligible' } as const;
+      }
+      if (ticket._count.events > 0) return { escalated: false, reason: 'already' } as const;
+
+      const [team] = await tx.$queryRaw<TeamRow[]>`
+        SELECT id, name, assign_strategy::text AS strategy,
+               last_assigned_user_id AS "lastAssignedUserId"
+          FROM teams WHERE id = ${ticket.teamId}::uuid
+           FOR UPDATE`;
+      if (!team) return { escalated: false, reason: 'not_eligible' } as const;
+      if (team.strategy === 'manual') return { escalated: false, reason: 'manual' } as const;
+
+      const current = ticket.assignee?.id ?? null;
+      const others = (await candidatesOf(tx, team.id)).filter((c) => c.id !== current);
+      const pick = pickCandidate('least_loaded', others, null);
+      if (!pick) return { escalated: false, reason: 'no_candidates' } as const;
+
+      // Someone may have reassigned it by hand meanwhile: only move it from where we saw it.
+      const now = new Date();
+      const { count } = await tx.ticket.updateMany({
+        where: { id: ticketId, assigneeId: current },
+        data: {
+          assigneeId: pick.id,
+          updatedAt: now,
+          ...(ticket.status === 'new' && { status: 'open' }),
+        },
+      });
+      if (count === 0) return { escalated: false, reason: 'not_eligible' } as const;
+
+      const from = ticket.assignee
+        ? { id: ticket.assignee.id, name: ticket.assignee.fullName }
+        : null;
+      const to = { id: pick.id, name: pick.fullName };
+      await activity.record(tx, ticketId, null, [
+        { type: 'escalated', data: { from, to, target, team: { id: team.id, name: team.name } } },
+        ...(ticket.status === 'new'
+          ? [{ type: 'status_changed' as const, data: { from: 'new', to: 'open', reason: null } }]
+          : []),
+      ]);
+      return { escalated: true, from, to } as const;
+    });
   }
 }

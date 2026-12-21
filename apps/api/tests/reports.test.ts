@@ -137,6 +137,8 @@ describe('GET /reports/overview', () => {
       avgFirstResponseMinutes: 60,
       avgResolutionMinutes: (120 + 3 * 1440) / 2,
       slaCompliance: 0.5,
+      csatAverage: null,
+      csatResponses: 0,
     });
     expect(overview.previous).toEqual({
       created: 1,
@@ -144,6 +146,8 @@ describe('GET /reports/overview', () => {
       avgFirstResponseMinutes: null,
       avgResolutionMinutes: null,
       slaCompliance: 0,
+      csatAverage: null,
+      csatResponses: 0,
     });
     expect(overview.backlog).toEqual([
       { status: 'new', count: 1 },
@@ -175,6 +179,8 @@ describe('GET /reports/overview', () => {
       avgFirstResponseMinutes: 60,
       avgResolutionMinutes: 120,
       slaCompliance: 0.5,
+      csatAverage: null,
+      csatResponses: 0,
     });
     expect(res.body.backlog.find((b: { status: string }) => b.status === 'open').count).toBe(1);
     expect(res.body.backlog.find((b: { status: string }) => b.status === 'new').count).toBe(0);
@@ -331,5 +337,90 @@ describe('GET /reports/sla', () => {
         resolution: { met: 0, breached: 0, rate: null },
       },
     ]);
+  });
+});
+
+/** Ratings of the two resolved tickets: 5 for the agent's (in range), 2 for the other's. */
+async function rate() {
+  const resolved = await db.ticket.findMany({
+    where: { status: 'resolved' },
+    orderBy: { createdAt: 'desc' },
+  });
+  await db.csatRating.createMany({
+    data: [
+      { ticketId: resolved[0]!.id, rating: 5, createdAt: at('2026-03-01T15:00:00') },
+      { ticketId: resolved[1]!.id, rating: 2, createdAt: at('2026-03-02T12:00:00') },
+    ],
+  });
+}
+
+describe('CSAT in the reports (RF-47)', () => {
+  it('averages the ratings given in the range, overall and per agent', async () => {
+    const { supervisor, agent, other } = await setup();
+    await rate();
+    const overview = await request(app)
+      .get(`${api}/reports/overview?${range}`)
+      .set('Authorization', supervisor.auth)
+      .expect(200);
+    expect(overview.body.current).toMatchObject({ csatAverage: 3.5, csatResponses: 2 });
+    expect(overview.body.previous).toMatchObject({ csatAverage: null, csatResponses: 0 });
+
+    const agents = await request(app)
+      .get(`${api}/reports/agents?${range}`)
+      .set('Authorization', supervisor.auth)
+      .expect(200);
+    const byId = new Map(agents.body.map((r: { userId: string }) => [r.userId, r]));
+    expect(byId.get(agent.id)).toMatchObject({ csatAverage: 5 });
+    expect(byId.get(other.id)).toMatchObject({ csatAverage: 2 });
+
+    // An agent only sees the ratings of their own tickets.
+    const own = await request(app)
+      .get(`${api}/reports/overview?${range}`)
+      .set('Authorization', agent.auth)
+      .expect(200);
+    expect(own.body.current).toMatchObject({ csatAverage: 5, csatResponses: 1 });
+  });
+});
+
+describe('GET /reports/export.csv (RF-48)', () => {
+  it('downloads one row per ticket created in the range', async () => {
+    const { supervisor } = await setup();
+    await rate();
+    await db.ticket.updateMany({
+      where: { priority: 'urgent' },
+      data: { subject: '=cmd|calc, "urgente"' },
+    });
+    const res = await request(app)
+      .get(`${api}/reports/export.csv?${range}`)
+      .set('Authorization', supervisor.auth)
+      .buffer(true)
+      .parse((response, done) => {
+        let text = '';
+        response.setEncoding('utf8');
+        response.on('data', (chunk: string) => (text += chunk));
+        response.on('end', () => done(null, text));
+      })
+      .expect(200);
+    expect(res.headers['content-type']).toContain('text/csv');
+    expect(res.headers['content-disposition']).toMatch(
+      /^attachment; filename="?tickets_2026-03-01_2026-03-03\.csv"?$/,
+    );
+    const body = res.body as string;
+    expect(body.startsWith('\uFEFFNúmero,Asunto,Estado')).toBe(true);
+    const lines = body.trim().split('\r\n');
+    expect(lines).toHaveLength(4);
+    expect(lines[1]).toContain(',Resuelto,Alta,');
+    expect(lines[1]).toContain('2026-03-01 10:00');
+    expect(lines[1]).toMatch(/,30,120,Cumplido,Cumplido,5,$/);
+    // Formula-looking text is neutralized and quoted.
+    expect(lines[2]).toContain('"\'=cmd|calc, ""urgente"""');
+  });
+
+  it('is for supervisors and admins only', async () => {
+    const { agent } = await setup();
+    await request(app)
+      .get(`${api}/reports/export.csv?${range}`)
+      .set('Authorization', agent.auth)
+      .expect(403);
   });
 });

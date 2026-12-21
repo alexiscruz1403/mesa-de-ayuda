@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ApiRequestError,
+  apiDownload,
   apiFetch,
   getAccessToken,
   refreshSession,
@@ -102,5 +103,37 @@ describe('refreshSession', () => {
       ++calls === 1 ? apiError(401, 'REFRESH_RACE') : Response.json(session('t2')),
     );
     await expect(refreshSession()).resolves.toMatchObject({ accessToken: 't2' });
+  });
+});
+
+describe('apiDownload', () => {
+  it('returns the body as a blob with the attachment filename', async () => {
+    setSession(session('tok'));
+    const fn = mockFetch(
+      async () =>
+        new Response('a,b\r\n', {
+          headers: {
+            'Content-Type': 'text/csv',
+            'Content-Disposition': 'attachment; filename=tickets_2026-01-01_2026-01-31.csv',
+          },
+        }),
+    );
+    const file = await apiDownload('/reports/export.csv?from=x');
+    expect(file.filename).toBe('tickets_2026-01-01_2026-01-31.csv');
+    expect(await file.blob.text()).toBe('a,b\r\n');
+    expect(fn.mock.calls[0]![1]!.headers).toMatchObject({ Authorization: 'Bearer tok' });
+  });
+
+  it('refreshes on 401 and throws the uniform error otherwise', async () => {
+    setSession(session('old'));
+    mockFetch(async (url, init) => {
+      if (url.endsWith('/auth/refresh')) return Response.json(session('new'));
+      const auth = (init?.headers as Record<string, string>).Authorization;
+      return auth === 'Bearer new' ? apiError(403, 'FORBIDDEN') : apiError(401, 'TOKEN_EXPIRED');
+    });
+    await expect(apiDownload('/reports/export.csv')).rejects.toMatchObject({
+      status: 403,
+      code: 'FORBIDDEN',
+    });
   });
 });

@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { CardList, ListCard } from '@/components/ui/card-list';
 import { Table, Td, Th, Tr } from '@/components/ui/table';
 import { channelLabels, formatRelative } from '@/lib/labels';
+import { Highlighted, SearchSnippet } from './highlighted';
 import { Avatar, PriorityIndicator, SlaBadge, StatusBadge } from './indicators';
 
 /**
@@ -47,10 +48,15 @@ export function TicketTable({
                 <span className="mr-1.5 font-mono text-[11.5px] font-normal text-ink-3">
                   #{ticket.number}
                 </span>
-                {ticket.subject}
+                <Highlighted text={ticket.highlight?.subject ?? ticket.subject} />
               </>
             }
-            meta={meta(ticket)}
+            meta={
+              <>
+                {meta(ticket)}
+                <SearchSnippet snippet={ticket.highlight?.snippet} />
+              </>
+            }
             badges={
               <>
                 <StatusBadge status={ticket.status} />
@@ -105,10 +111,11 @@ export function TicketTable({
                       onClick={(e) => e.stopPropagation()}
                       className="truncate font-medium outline-none focus-visible:underline"
                     >
-                      {ticket.subject}
+                      <Highlighted text={ticket.highlight?.subject ?? ticket.subject} />
                     </Link>
                   </span>
                   <span className="block truncate text-[12.5px] text-ink-3">{meta(ticket)}</span>
+                  <SearchSnippet snippet={ticket.highlight?.snippet} />
                 </Td>
                 <Td>
                   <StatusBadge status={ticket.status} />

@@ -30,6 +30,13 @@ export function reportsRoutes(service: ReportsService, authenticate: RequestHand
   router.get('/reports/sla', global, query, async (req, res) => {
     res.json(await service.sla(await zone(req)));
   });
+  router.get('/reports/export.csv', authorize('reports:export'), query, async (req, res) => {
+    const q = await zone(req);
+    res
+      .type('text/csv; charset=utf-8')
+      .attachment(`tickets_${q.from}_${q.to}.csv`)
+      .send(await service.exportCsv(q));
+  });
 
   return router;
 }

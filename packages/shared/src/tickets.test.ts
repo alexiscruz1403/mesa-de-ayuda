@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { can } from './permissions.js';
 import {
   assignTicketSchema,
+  HIGHLIGHT_END,
+  HIGHLIGHT_START,
   checkStatusChange,
+  splitHighlight,
   createStaffTicketSchema,
   listTicketsQuerySchema,
 } from './tickets.js';
@@ -83,5 +86,23 @@ describe('ticket schemas', () => {
     expect(can('admin', 'categories:manage')).toBe(true);
     expect(can('supervisor', 'categories:manage')).toBe(false);
     expect(can('supervisor', 'catalog:manage')).toBe(true);
+  });
+});
+
+describe('splitHighlight', () => {
+  it('splits plain and matched parts', () => {
+    const text = `Error al ${HIGHLIGHT_START}facturar${HIGHLIGHT_END} el ${HIGHLIGHT_START}pedido${HIGHLIGHT_END}`;
+    expect(splitHighlight(text)).toEqual([
+      { text: 'Error al ', match: false },
+      { text: 'facturar', match: true },
+      { text: ' el ', match: false },
+      { text: 'pedido', match: true },
+    ]);
+  });
+
+  it('returns the whole text when nothing matched', () => {
+    expect(splitHighlight('sin coincidencias')).toEqual([
+      { text: 'sin coincidencias', match: false },
+    ]);
   });
 });

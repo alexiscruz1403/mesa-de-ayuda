@@ -15,6 +15,8 @@ describe('route access by role', () => {
     expect(canVisit('supervisor', '/app/admin/settings')).toBe(false);
     expect(canVisit('admin', '/app/admin/settings')).toBe(true);
     expect(canVisit('agent', '/portal/tickets')).toBe(true);
+    expect(canVisit('agent', '/app/admin/canned')).toBe(true);
+    expect(canVisit('customer', '/app/admin/canned')).toBe(false);
   });
 
   it('does not confuse prefixes', () => {

@@ -13,6 +13,8 @@ export function isRole(value: string | undefined): value is Role {
 const restricted: { prefix: string; roles: readonly Role[] }[] = [
   { prefix: '/app/admin/users', roles: ['admin', 'supervisor'] },
   { prefix: '/app/admin/settings', roles: ['admin'] },
+  // Agents keep their own canned responses.
+  { prefix: '/app/admin/canned', roles: ['admin', 'supervisor', 'agent'] },
   { prefix: '/app/admin', roles: ['admin', 'supervisor'] },
   { prefix: '/app', roles: ['admin', 'supervisor', 'agent'] },
   // Staff can preview the portal from the rail.

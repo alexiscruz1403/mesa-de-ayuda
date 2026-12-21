@@ -10,7 +10,7 @@ import {
   ticketStatuses,
 } from '@helpdesk/shared';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Check, ChevronRight, Hand, Mail, Plus, Users, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, GitMerge, Hand, Mail, Plus, Users, X } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, useState } from 'react';
 import { QueryError, RowsSkeleton } from '@/components/query-state';
@@ -24,6 +24,9 @@ import { qs } from '@/lib/query-string';
 import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 import { Avatar, PriorityIndicator, SlaBadge, StatusBadge, TagPill } from './indicators';
+import { CsatStars } from './csat';
+import { MergeDialog } from './merge-dialog';
+import { MergedBanner } from './merged-banner';
 import { ReassignDialog } from './reassign-dialog';
 import { SlaPanel } from './sla-panel';
 import { useCategories, useTags, useTeams } from './use-catalog';
@@ -57,6 +60,7 @@ function Loaded({ ticket }: { ticket: TicketDetail }) {
   const { user, can } = useSession();
   const teams = useTeams();
   const [reassigning, setReassigning] = useState(false);
+  const [merging, setMerging] = useState(false);
   const closed = ticket.status === 'closed';
   const isAgent = user?.role === 'agent';
   const myTeamIds = new Set(
@@ -120,6 +124,12 @@ function Loaded({ ticket }: { ticket: TicketDetail }) {
                 Reasignar
               </Button>
             ) : null}
+            {can('tickets:merge') && !closed ? (
+              <Button variant="secondary" onClick={() => setMerging(true)}>
+                <GitMerge aria-hidden />
+                Fusionar…
+              </Button>
+            ) : null}
             {ticket.status !== 'resolved' && !closed ? (
               <Button loading={status.isPending} onClick={() => status.mutate('resolved')}>
                 <Check aria-hidden />
@@ -128,6 +138,13 @@ function Loaded({ ticket }: { ticket: TicketDetail }) {
             ) : null}
           </div>
         </header>
+
+        {ticket.mergedInto ? (
+          <MergedBanner
+            target={ticket.mergedInto}
+            href={`/app/tickets/${ticket.mergedInto.number}`}
+          />
+        ) : null}
 
         <section className="rounded-lg bg-surface p-5 shadow-ring">
           <div className="mb-3 flex items-center gap-2.5">
@@ -150,6 +167,8 @@ function Loaded({ ticket }: { ticket: TicketDetail }) {
       </div>
 
       <PropertiesPanel ticket={ticket} closed={closed} onReassign={() => setReassigning(true)} />
+
+      <MergeDialog ticket={ticket} open={merging} onOpenChange={setMerging} />
 
       {teams.data ? (
         <ReassignDialog
@@ -317,6 +336,18 @@ function PropertiesPanel({
           </span>
         </Prop>
         <Prop label="Canal">{channelLabels[ticket.channel]}</Prop>
+        {ticket.csat ? (
+          <Prop label="Satisfacción">
+            <span className="flex flex-col gap-0.5 py-0.5">
+              <CsatStars rating={ticket.csat.rating} />
+              {ticket.csat.comment ? (
+                <span className="text-[12.5px] break-words text-ink-2">
+                  “{ticket.csat.comment}”
+                </span>
+              ) : null}
+            </span>
+          </Prop>
+        ) : null}
       </section>
 
       <SlaPanel ticket={ticket} />

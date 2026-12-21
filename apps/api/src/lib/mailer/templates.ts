@@ -150,7 +150,8 @@ export function ticketResolvedEmail(input: {
       `Hola, ${input.name}.`,
       `Marcamos como resuelta tu consulta «${input.subject}».`,
       `Si el problema sigue o necesitás algo más, respondé desde el portal en los próximos ${input.reopenDays} días y la reabrimos.`,
+      'En la consulta también podés contarnos cómo te atendimos: son dos clics y nos ayuda a mejorar.',
     ],
-    action: { label: 'Ver la consulta', url: input.url },
+    action: { label: 'Ver y calificar la consulta', url: input.url },
   });
 }
