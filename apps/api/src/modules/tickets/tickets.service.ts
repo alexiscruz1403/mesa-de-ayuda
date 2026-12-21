@@ -7,6 +7,7 @@ import {
   type MergeTicketInput,
   type ListTicketsQuery,
   type Page,
+  type TicketChannel,
   type TicketDetail,
   type TicketEvent,
   type TicketStatus,
@@ -33,6 +34,7 @@ import { toPage } from '../../lib/pagination';
 import type { EventBus } from '../../lib/event-bus';
 import { type EventInput, activity } from '../activity/activity.repository';
 import { messages, toMessageDto } from '../messages/messages.repository';
+import type { AiService } from '../ai/ai.service';
 import type { AutomationService } from '../automation/automation.service';
 import { SlaService } from '../sla/sla.service';
 import { toTicketRef } from './ticket-access';
@@ -62,6 +64,15 @@ const personOf = (value: { id: string; fullName: string } | null): Ref =>
 /** Statuses that leave the resolved state without closing it count as a reopen. */
 const isReopen = (from: TicketStatus, to: TicketStatus) => from === 'resolved' && to !== 'closed';
 
+/** How a ticket of a customer came in, when it was not the portal form (stage 7). */
+export interface CustomerTicketOptions {
+  channel?: TicketChannel;
+  /** Id chosen beforehand, when files were already stored under it. */
+  id?: string;
+  /** Runs inside the transaction that creates the ticket. */
+  onCreate?: (tx: Prisma.TransactionClient, ticketId: string) => Promise<void>;
+}
+
 /** Tickets and their activity history (RF-08 to RF-16, RF-30, RF-43, RF-44). */
 export class TicketsService {
   private readonly repo: TicketsRepository;
@@ -72,6 +83,8 @@ export class TicketsService {
     private readonly bus: EventBus,
     /** Rules and strategies for new tickets (stage 4). Optional so tests can leave it out. */
     private readonly automation?: AutomationService,
+    /** Classifies new tickets before the rules (stage 7). */
+    private readonly ai?: AiService,
   ) {
     this.repo = new TicketsRepository(db);
     this.sla = new SlaService(db);
@@ -149,19 +162,25 @@ export class TicketsService {
 
   // ─── Create ─────────────────────────────────────────────────────────────────
 
-  /** A customer from the portal (RF-08). */
-  async createAsCustomer(actor: Actor, input: CreateTicketInput): Promise<TicketDetail> {
+  /** A customer from the portal (RF-08), the chat widget or an email (stage 7). */
+  async createAsCustomer(
+    actor: Actor,
+    input: CreateTicketInput,
+    options: CustomerTicketOptions = {},
+  ): Promise<TicketDetail> {
     const category = await this.resolveCategory(input.categoryId, true);
     return this.insert(actor, {
       data: {
+        id: options.id,
         subject: input.subject,
         description: input.description,
-        channel: 'portal',
+        channel: options.channel ?? 'portal',
         customerId: actor.id,
         categoryId: category?.id ?? null,
         departmentId: category?.defaultDepartmentId ?? null,
       },
       tagIds: [],
+      onCreate: options.onCreate,
     });
   }
 
@@ -534,6 +553,7 @@ export class TicketsService {
       data: Prisma.TicketUncheckedCreateInput;
       tagIds: string[];
       events?: EventInput[];
+      onCreate?: CustomerTicketOptions['onCreate'];
     },
   ): Promise<TicketDetail> {
     const createdAt = new Date();
@@ -553,12 +573,15 @@ export class TicketsService {
         { type: 'created', data: { channel: created.channel, priority: created.priority } },
         ...(input.events ?? []),
       ]);
+      await input.onCreate?.(tx, created.id);
       return this.repo.findById(tx, created.id);
     });
+    // The classification goes first: the rules can use the category and the priority it sets.
+    await this.ai?.classifyTicket(ticket.id, { priority: actor.kind === 'customer' });
     // Rules and auto-assignment run before anyone hears about the ticket, so the answer, the
     // notifications and the sockets all see where it ended up (SPEC §5.6).
-    if (this.automation) {
-      await this.automation.onTicketCreated(ticket.id);
+    await this.automation?.onTicketCreated(ticket.id);
+    if (this.ai || this.automation) {
       ticket = await this.repo.findById(this.db, ticket.id);
     }
     await this.bus.emit('ticket.created', { ticket: toTicketRef(ticket), actor });
