@@ -10,9 +10,10 @@ import { cn } from '@/lib/utils';
 import { AccountMenu } from './account-menu';
 import { ShellSkeleton } from './shell-skeleton';
 
+/** `short` fits phones under 360 px, where the full labels push the account menu out. */
 const links = [
-  { label: 'Mis tickets', href: '/portal/tickets' },
-  { label: 'Nuevo ticket', href: '/portal/tickets/new' },
+  { label: 'Mis tickets', short: 'Mis tickets', href: '/portal/tickets' },
+  { label: 'Nuevo ticket', short: 'Nuevo', href: '/portal/tickets/new' },
 ];
 
 /** Customer portal: 64 px horizontal header and content up to 1040 px (DESIGN §5.2). */
@@ -37,6 +38,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
                   key={link.href}
                   href={link.href}
                   aria-current={active ? 'page' : undefined}
+                  aria-label={link.label}
                   className={cn(
                     'flex h-[34px] items-center rounded-md px-2.5 whitespace-nowrap sm:px-3 text-[13.5px] font-medium transition-colors duration-100',
                     active
@@ -44,7 +46,10 @@ export function PortalShell({ children }: { children: ReactNode }) {
                       : 'text-ink-2 hover:bg-hover hover:text-ink',
                   )}
                 >
-                  {link.label}
+                  <span className="max-[359px]:hidden">{link.label}</span>
+                  <span aria-hidden className="min-[360px]:hidden">
+                    {link.short}
+                  </span>
                 </Link>
               );
             })}
