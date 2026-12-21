@@ -9,6 +9,7 @@ import type { Db } from './db/prisma';
 import type { Mailer } from './lib/mailer';
 import { EventBus } from './lib/event-bus';
 import type { ObjectStorage } from './lib/storage';
+import { docsRoutes } from './docs/docs.routes';
 import { authRateLimit } from './middlewares/rate-limit';
 import { authenticate } from './middlewares/authenticate';
 import { errorHandler, notFound } from './middlewares/error-handler';
@@ -106,6 +107,7 @@ export function createApp(deps: AppDeps): Express {
   const rateLimit = env.NODE_ENV !== 'test';
 
   const api = express.Router();
+  api.use(docsRoutes(deps.version));
   api.use(healthRoutes({ checkDb: deps.checkDb, version: deps.version }));
   api.use(
     authRoutes({
