@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { customerWelcomeEmail, passwordResetEmail, staffInvitationEmail } from './templates';
+import {
+  customerWelcomeEmail,
+  passwordResetEmail,
+  staffInvitationEmail,
+  ticketCreatedEmail,
+  ticketResolvedEmail,
+} from './templates';
 
 describe('email templates', () => {
   it('builds the password reset email with the link in html and text', () => {
@@ -38,5 +44,31 @@ describe('email templates', () => {
     expect(email.subject).toContain('Acme');
     expect(email.text).toContain('Admin Demo te creó una cuenta de agente');
     expect(email.text).toContain('72 horas');
+  });
+
+  it('puts the ticket number in the subject and links to the portal', () => {
+    const url = 'https://soporte.example/portal/tickets/1042';
+    const created = ticketCreatedEmail({
+      company: 'HelpDesk',
+      name: 'Ana',
+      number: 1042,
+      subject: 'No <b>puedo</b> entrar',
+      url,
+    });
+    expect(created.subject).toBe('Recibimos tu consulta #1042 · HelpDesk');
+    expect(created.html).toContain(`href="${url}"`);
+    expect(created.html).toContain('No &lt;b&gt;puedo&lt;/b&gt; entrar');
+
+    const resolved = ticketResolvedEmail({
+      company: 'HelpDesk',
+      name: 'Ana',
+      number: 1042,
+      subject: 'No puedo entrar',
+      url,
+      reopenDays: 5,
+    });
+    expect(resolved.subject).toBe('Resolvimos tu consulta #1042 · HelpDesk');
+    expect(resolved.text).toContain('próximos 5 días');
+    expect(resolved.text).toContain(url);
   });
 });

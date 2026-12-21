@@ -30,6 +30,7 @@ import { notificationsRoutes } from './modules/notifications/notifications.route
 import { NotificationsService } from './modules/notifications/notifications.service';
 import { reportsRoutes } from './modules/reports/reports.routes';
 import { ReportsService } from './modules/reports/reports.service';
+import { TicketEmails } from './modules/notifications/ticket-emails';
 import { organizationRoutes } from './modules/organization/organization.routes';
 import { OrganizationService } from './modules/organization/organization.service';
 import { settingsRoutes } from './modules/settings/settings.routes';
@@ -99,6 +100,7 @@ export function createApp(deps: AppDeps): Express {
   const reportsService = new ReportsService(deps.db);
   const notificationsService = new NotificationsService(deps.db, bus);
   notificationsService.register();
+  new TicketEmails(deps.db, bus, deps.mailer, env.APP_URL, deps.logger).register();
   deps.onServices?.({ automation: automationService });
   const auth = authenticate(env);
   const rateLimit = env.NODE_ENV !== 'test';

@@ -452,6 +452,9 @@ export class TicketsService {
       statusChange:
         updated.status !== ticket.status ? { from: ticket.status, to: updated.status } : undefined,
     });
+    if (updated.status === 'resolved' && ticket.status !== 'resolved') {
+      await this.bus.emit('ticket.resolved', { ticket: toTicketRef(updated), actor });
+    }
     return toDetailDto(updated);
   }
 

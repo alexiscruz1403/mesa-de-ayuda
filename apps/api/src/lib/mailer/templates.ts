@@ -115,3 +115,42 @@ export function customerWelcomeEmail(input: {
     action: { label: 'Ir al portal', url: input.url },
   });
 }
+
+export function ticketCreatedEmail(input: {
+  company: string;
+  name: string;
+  number: number;
+  subject: string;
+  url: string;
+}): Template {
+  return render({
+    company: input.company,
+    title: `Recibimos tu consulta #${input.number}`,
+    paragraphs: [
+      `Hola, ${input.name}.`,
+      `Registramos tu consulta «${input.subject}». Un agente la va a revisar y te va a responder desde el portal.`,
+      'Te avisamos por este medio cuando quede resuelta. Mientras tanto, podés seguir la conversación y sumar información desde el enlace de abajo.',
+    ],
+    action: { label: 'Ver mi consulta', url: input.url },
+  });
+}
+
+export function ticketResolvedEmail(input: {
+  company: string;
+  name: string;
+  number: number;
+  subject: string;
+  url: string;
+  reopenDays: number;
+}): Template {
+  return render({
+    company: input.company,
+    title: `Resolvimos tu consulta #${input.number}`,
+    paragraphs: [
+      `Hola, ${input.name}.`,
+      `Marcamos como resuelta tu consulta «${input.subject}».`,
+      `Si el problema sigue o necesitás algo más, respondé desde el portal en los próximos ${input.reopenDays} días y la reabrimos.`,
+    ],
+    action: { label: 'Ver la consulta', url: input.url },
+  });
+}

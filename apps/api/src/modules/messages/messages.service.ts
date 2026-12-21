@@ -206,6 +206,9 @@ export class MessagesService {
       actor,
       previous: { teamId: ticket.teamId, assigneeId: ticket.assigneeId },
     });
+    if (target === 'resolved' && ticket.status !== 'resolved') {
+      await this.bus.emit('ticket.resolved', { ticket: ref, actor });
+    }
     return message;
   }
 
