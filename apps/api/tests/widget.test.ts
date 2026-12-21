@@ -175,7 +175,11 @@ describe('widget socket', () => {
     const ticket = await db.ticket.findFirstOrThrow();
     const agent = await signedIn(app, 'agent');
     const team = await createTeam([agent.id]);
-    await db.ticket.update({ where: { id: ticket.id }, data: { teamId: team.id } });
+    // Already assigned: otherwise the agent coming online takes it from the queue, which is an update.
+    await db.ticket.update({
+      where: { id: ticket.id },
+      data: { teamId: team.id, assigneeId: agent.id },
+    });
 
     const widget = await open({ widgetToken: session.token });
     const heard: [string, unknown[]][] = [];
