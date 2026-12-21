@@ -10,7 +10,11 @@ import type { Db } from '../../db/prisma';
 import { BadRequestError } from '../../lib/errors';
 import { authorize } from '../../middlewares/authorize';
 import { validate } from '../../middlewares/validate';
-import { getCompanyName, getGeneralSettings, saveGeneralSettings } from './settings.repository';
+import {
+  DEFAULT_COMPANY_NAME,
+  getGeneralSettings,
+  saveGeneralSettings,
+} from './settings.repository';
 
 /**
  * `GET /settings`: public configuration. `GET /settings/general` and `PATCH /settings`: the
@@ -19,13 +23,20 @@ import { getCompanyName, getGeneralSettings, saveGeneralSettings } from './setti
 export function settingsRoutes(deps: {
   db: Db;
   attachmentsEnabled: boolean;
+  aiAvailable: boolean;
+  inboundEmail: string | null;
   authenticate: RequestHandler;
 }): Router {
   const router = Router();
   router.get('/settings', async (_req, res) => {
+    const settings = await getGeneralSettings(deps.db);
     const body: PublicSettings = {
-      companyName: await getCompanyName(deps.db),
+      companyName: settings.companyName.trim() || DEFAULT_COMPANY_NAME,
       attachmentsEnabled: deps.attachmentsEnabled,
+      widgetEnabled: settings.widgetEnabled,
+      aiAvailable: deps.aiAvailable,
+      aiSuggestionsEnabled: deps.aiAvailable && settings.aiSuggestions,
+      inboundEmail: deps.inboundEmail,
     };
     res.json(body);
   });

@@ -341,6 +341,7 @@ model Ticket {
   attachments   Attachment[]
   reads         TicketRead[]
   notifications Notification[]
+  inboundEmails InboundEmail[]
 
   @@index([status, priority])
   @@index([assigneeId, status])
@@ -604,4 +605,34 @@ model CsatRating {
 
   @@index([createdAt])
   @@map("csat_ratings")
+}
+
+// ─── Tickets by email (stage 7) ────────────────────────────────────────────────
+
+/// Emails announced by the Resend webhook. The unique id makes a repeated webhook harmless.
+model InboundEmail {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Id of the email in Resend.
+  providerId    String    @unique @map("provider_id") @db.VarChar(100)
+  /// `Message-ID` header without <>, to follow the thread of later replies.
+  messageId     String?   @map("message_id")
+  fromEmail     String    @map("from_email") @db.Citext
+  subject       String    @default("")
+  /// pending | processing | processed | discarded | failed
+  status        String    @default("pending") @db.VarChar(20)
+  attempts      Int       @default(0)
+  /// When the job may take it (retry delay, or the lease of a run that died).
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz
+  /// Why it was discarded, or the last error.
+  error         String?
+  ticketId      String?   @map("ticket_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  processedAt   DateTime? @map("processed_at") @db.Timestamptz
+
+  ticket Ticket? @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+
+  @@index([status, nextAttemptAt])
+  @@index([fromEmail, createdAt])
+  @@index([messageId])
+  @@map("inbound_emails")
 }
