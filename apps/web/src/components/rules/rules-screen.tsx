@@ -198,7 +198,8 @@ function useRuleSummary(rule: AssignmentRule) {
   );
 }
 
-function RuleTags({ rule }: { rule: AssignmentRule }) {
+/** `card`: on its own line, so no leading «·». */
+function RuleTags({ rule, card = false }: { rule: AssignmentRule; card?: boolean }) {
   return (
     <>
       {!rule.isActive ? (
@@ -207,7 +208,9 @@ function RuleTags({ rule }: { rule: AssignmentRule }) {
         </span>
       ) : null}
       {rule.stopProcessing ? (
-        <span className="text-[12px] font-normal text-ink-3">· detiene las siguientes</span>
+        <span className="text-[12px] font-normal text-ink-3">
+          {card ? 'Detiene las siguientes' : '· detiene las siguientes'}
+        </span>
       ) : null}
     </>
   );
@@ -292,7 +295,7 @@ function RuleCard(props: RuleItemProps) {
       leading={<span className="mt-0.5 block font-mono text-[12.5px] text-ink-3">{index + 1}</span>}
       title={rule.name}
       meta={summary}
-      badges={rule.isActive && !rule.stopProcessing ? null : <RuleTags rule={rule} />}
+      badges={rule.isActive && !rule.stopProcessing ? null : <RuleTags rule={rule} card />}
       actions={
         <>
           <RuleButtons {...props} />
