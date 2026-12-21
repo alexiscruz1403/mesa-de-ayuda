@@ -20,6 +20,7 @@ import { errorMessage } from '@/lib/errors';
 import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 import { PendingUploads } from './attachments';
+import { CannedPicker } from './canned-picker';
 import type { Perspective } from './conversation';
 import { useSettings, useUploads } from './uploads';
 import { mergeMessages, useTypingSignal } from './use-ticket-room';
@@ -95,6 +96,19 @@ export function MessageComposer({
   const canSend =
     (body.trim().length > 0 || uploads.ids.length > 0) && !uploads.busy && !send.isPending;
 
+  /** Inserts a canned response at the cursor (replacing the selection). */
+  function insertAtCursor(text: string) {
+    const el = textarea.current;
+    const start = el?.selectionStart ?? body.length;
+    const end = el?.selectionEnd ?? body.length;
+    setBody(body.slice(0, start) + text + body.slice(end));
+    typing.touch();
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(start + text.length, start + text.length);
+    });
+  }
+
   function submit() {
     if (!canSend) return;
     typing.stop();
@@ -104,9 +118,11 @@ export function MessageComposer({
   if (ticket.status === 'closed') {
     return (
       <p className="rounded-lg bg-surface-2 px-4 py-3 text-[13.5px] text-ink-2 shadow-ring">
-        {isStaff
-          ? 'El ticket está cerrado: ya no admite mensajes.'
-          : 'Este ticket está cerrado. Si necesitás algo más, creá un ticket nuevo.'}
+        {ticket.mergedInto
+          ? `Este ticket se unificó con #${ticket.mergedInto.number}: la conversación sigue allí.`
+          : isStaff
+            ? 'El ticket está cerrado: ya no admite mensajes.'
+            : 'Este ticket está cerrado. Si necesitás algo más, creá un ticket nuevo.'}
       </p>
     );
   }
@@ -189,6 +205,7 @@ export function MessageComposer({
           full={uploads.items.length >= ATTACHMENTS_PER_MESSAGE}
           onFiles={attach}
         />
+        {isStaff ? <CannedPicker ticket={ticket} onInsert={insertAtCursor} /> : null}
         {isStaff && !isNote ? (
           <label className="flex items-center gap-2 text-[12.5px] text-ink-3">
             Al enviar:

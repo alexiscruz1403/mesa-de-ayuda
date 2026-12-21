@@ -20,6 +20,8 @@ export const queryKeys = {
   unreadCount: ['notifications', 'unread-count'] as const,
   me: ['users', 'me'] as const,
   settings: ['settings'] as const,
+  generalSettings: ['settings', 'general'] as const,
+  cannedResponses: ['canned-responses'] as const,
   viewCounts: ['tickets', 'views'] as const,
   categories: ['categories'] as const,
   tags: ['tags'] as const,

@@ -18,6 +18,13 @@ describe('navForRole', () => {
     expect(labels('supervisor')).toContain('Usuarios');
   });
 
+  it('lists the canned responses once for every staff role', () => {
+    for (const role of ['admin', 'supervisor', 'agent'] as const) {
+      const hrefs = navForRole(role).flatMap((g) => g.items.map((i) => i.href));
+      expect(hrefs.filter((h) => h === '/app/admin/canned')).toHaveLength(1);
+    }
+  });
+
   it('shows nothing of the console to customers', () => {
     expect(navForRole('customer')).toEqual([]);
   });
