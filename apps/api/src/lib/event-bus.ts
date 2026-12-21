@@ -1,4 +1,10 @@
-import type { Message, Notification, PresenceStatus, ReadReceipt } from '@helpdesk/shared';
+import type {
+  Message,
+  Notification,
+  PresenceStatus,
+  ReadReceipt,
+  TicketStatus,
+} from '@helpdesk/shared';
 import type { Logger } from 'pino';
 import type { Actor } from './actor';
 
@@ -22,6 +28,8 @@ export interface DomainEvents {
     ticket: TicketRef;
     actor: Actor | null;
     previous: { teamId: string | null; assigneeId: string | null };
+    /** Set only by an explicit status change (not by a reply that moves the status). */
+    statusChange?: { from: TicketStatus; to: TicketStatus };
   };
   'message.created': { ticket: TicketRef; message: Message; actor: Actor };
   'message.updated': { ticket: TicketRef; message: Message };

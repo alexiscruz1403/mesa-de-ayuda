@@ -428,6 +428,8 @@ export class TicketsService {
       ticket: toTicketRef(updated),
       actor,
       previous: { teamId: ticket.teamId, assigneeId: ticket.assigneeId },
+      statusChange:
+        updated.status !== ticket.status ? { from: ticket.status, to: updated.status } : undefined,
     });
     return toDetailDto(updated);
   }
