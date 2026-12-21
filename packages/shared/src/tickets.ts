@@ -96,6 +96,8 @@ export const ticketEventTypes = [
   'merged_into',
   'merged_from',
   'csat_rated',
+  // Stage 7: category and priority chosen by the AI. Staff only.
+  'ai_classified',
 ] as const;
 export type TicketEventType = (typeof ticketEventTypes)[number];
 

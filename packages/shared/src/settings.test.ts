@@ -6,6 +6,9 @@ const base = {
   autoCloseDays: 7,
   reopenWindowDays: 7,
   autoEscalateUrgent: true,
+  widgetEnabled: true,
+  aiClassification: true,
+  aiSuggestions: true,
 };
 
 describe('general settings', () => {

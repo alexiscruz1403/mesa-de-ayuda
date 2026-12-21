@@ -1,3 +1,4 @@
+export * from './ai.js';
 export * from './api.js';
 export * from './attachments.js';
 export * from './auth.js';
@@ -17,3 +18,4 @@ export * from './settings.js';
 export * from './sla.js';
 export * from './tickets.js';
 export * from './users.js';
+export * from './widget.js';
