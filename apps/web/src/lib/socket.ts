@@ -10,13 +10,23 @@ let socket: AppSocket | null = null;
 let started = false;
 
 /**
+ * Next rewrites do not proxy WebSockets, so in development the socket goes straight to the API
+ * on its dev port (allowed by WEB_ORIGIN). NODE_ENV is always inlined, unlike a value set from
+ * next.config, which Turbopack can lose when the config reloads.
+ */
+function devSocketUrl(): string | undefined {
+  if (process.env.NODE_ENV !== 'development' || typeof window === 'undefined') return undefined;
+  return `${window.location.protocol}//${window.location.hostname}:4002`;
+}
+
+/**
  * One socket per tab (SPEC §5.4). It authenticates with the in-memory access token and follows
- * the session: it connects on sign-in and disconnects on sign-out. `NEXT_PUBLIC_SOCKET_URL` comes
- * from next.config: the API in development, empty (same origin) in production.
+ * the session: it connects on sign-in and disconnects on sign-out. Production uses the same
+ * origin (Caddy sends /socket.io to the API) unless NEXT_PUBLIC_SOCKET_URL says otherwise.
  */
 export function getSocket(): AppSocket {
   if (socket) return socket;
-  const url = process.env.NEXT_PUBLIC_SOCKET_URL || undefined;
+  const url = process.env.NEXT_PUBLIC_SOCKET_URL || devSocketUrl();
   socket = io(url ?? '', {
     autoConnect: false,
     transports: ['websocket', 'polling'],
