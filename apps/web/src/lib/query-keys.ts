@@ -26,4 +26,5 @@ export const queryKeys = {
   slaPolicies: ['sla-policies'] as const,
   businessHours: ['business-hours'] as const,
   assignmentRules: ['assignment-rules'] as const,
+  report: (name: string, filters: object) => ['reports', name, filters] as const,
 };
