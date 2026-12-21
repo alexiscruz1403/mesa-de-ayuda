@@ -20,6 +20,7 @@ import { PageHeader } from '@/components/page-header';
 import { NoResults, QueryError, RowsSkeleton } from '@/components/query-state';
 import { FilterSelect, SearchInput } from '@/components/search-input';
 import { Button } from '@/components/ui/button';
+import { useLiveTickets } from '@/hooks/use-live-tickets';
 import { TableFooter } from '@/components/ui/table';
 import { apiFetch } from '@/lib/api-client';
 import { useSession } from '@/lib/auth/auth-provider';
@@ -75,6 +76,7 @@ export function InboxScreen() {
   const pathname = usePathname();
   const { user } = useSession();
   const defaultView: TicketView = user?.role === 'agent' ? 'mine' : 'all';
+  useLiveTickets();
 
   const viewParam = params.get('view') as TicketView | null;
   const view = viewParam && ticketViews.includes(viewParam) ? viewParam : defaultView;
