@@ -30,6 +30,8 @@ import { toPage } from '../../lib/pagination';
 import type { EventBus } from '../../lib/event-bus';
 import { type EventInput, activity } from '../activity/activity.repository';
 import { messages, toMessageDto } from '../messages/messages.repository';
+import type { AutomationService } from '../automation/automation.service';
+import { SlaService } from '../sla/sla.service';
 import { toTicketRef } from './ticket-access';
 import { scopeWhere } from './tickets.policy';
 import {
@@ -59,12 +61,16 @@ const isReopen = (from: TicketStatus, to: TicketStatus) => from === 'resolved' &
 /** Tickets and their activity history (RF-08 to RF-16, RF-30, RF-43, RF-44). */
 export class TicketsService {
   private readonly repo: TicketsRepository;
+  private readonly sla: SlaService;
 
   constructor(
     private readonly db: Db,
     private readonly bus: EventBus,
+    /** Rules and strategies for new tickets (stage 4). Optional so tests can leave it out. */
+    private readonly automation?: AutomationService,
   ) {
     this.repo = new TicketsRepository(db);
+    this.sla = new SlaService(db);
   }
 
   // ─── Reads ──────────────────────────────────────────────────────────────────
@@ -215,6 +221,8 @@ export class TicketsService {
         type: 'priority_changed',
         data: { from: ticket.priority, to: input.priority },
       });
+      // RF-35: the due dates follow the policy of the new priority.
+      Object.assign(data, await this.sla.forPriority(ticket, input.priority, new Date()));
     }
     if (input.categoryId !== undefined && input.categoryId !== ticket.categoryId) {
       const category = await this.resolveCategory(input.categoryId, false);
@@ -280,7 +288,10 @@ export class TicketsService {
 
     const eventData = { from: ticket.status, to: input.status, reason: input.reason ?? null };
     const type = isReopen(ticket.status, input.status) ? 'reopened' : 'status_changed';
-    return this.apply(actor, ticket, data, [{ type, data: eventData }]);
+    // RF-34: the SLA clock pauses in pending, on hold and resolved, and resumes in open.
+    const sla = await this.sla.forStatus(ticket, input.status, now);
+    Object.assign(data, sla.patch);
+    return this.apply(actor, ticket, data, [{ type, data: eventData }, ...sla.events]);
   }
 
   /**
@@ -389,10 +400,14 @@ export class TicketsService {
       events?: EventInput[];
     },
   ): Promise<TicketDetail> {
-    const ticket = await this.db.$transaction(async (tx) => {
+    const createdAt = new Date();
+    const sla = await this.sla.forCreate(input.data.priority ?? 'medium', createdAt);
+    let ticket = await this.db.$transaction(async (tx) => {
       const created = await tx.ticket.create({
         data: {
           ...input.data,
+          ...sla,
+          createdAt,
           tags: input.tagIds.length
             ? { createMany: { data: input.tagIds.map((tagId) => ({ tagId })) } }
             : undefined,
@@ -404,6 +419,12 @@ export class TicketsService {
       ]);
       return this.repo.findById(tx, created.id);
     });
+    // Rules and auto-assignment run before anyone hears about the ticket, so the answer, the
+    // notifications and the sockets all see where it ended up (SPEC §5.6).
+    if (this.automation) {
+      await this.automation.onTicketCreated(ticket.id);
+      ticket = await this.repo.findById(this.db, ticket.id);
+    }
     await this.bus.emit('ticket.created', { ticket: toTicketRef(ticket), actor });
     return toDetailDto(ticket);
   }

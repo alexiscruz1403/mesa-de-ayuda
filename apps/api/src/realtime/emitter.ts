@@ -43,6 +43,12 @@ export function registerEmitter(io: Server<object, ServerToClientEvents>, bus: E
   bus.on('presence.changed', ({ userId, presence }) => {
     io.to(rooms.staff).emit('presence:changed', { userId, presence });
   });
+  bus.on('ticket.sla', ({ ticket, kind, target }) => {
+    io.to(ticketAudience(ticket)).emit(kind === 'warning' ? 'sla:warning' : 'sla:breached', {
+      ...signal(ticket),
+      target,
+    });
+  });
   bus.on('notification.created', ({ userId, notification }) => {
     io.to(rooms.user(userId)).emit('notification:new', notification);
   });

@@ -43,6 +43,13 @@ export interface MessageSignal {
   message: Message;
 }
 
+/** An SLA reached 80 % or its due date (RF-36). */
+export interface SlaSignal {
+  id: string;
+  number: number;
+  target: 'first_response' | 'resolution';
+}
+
 export interface ServerToClientEvents {
   'message:new': (payload: MessageSignal) => void;
   'message:updated': (payload: MessageSignal) => void;
@@ -52,6 +59,8 @@ export interface ServerToClientEvents {
   'ticket:updated': (payload: TicketSignal) => void;
   'notification:new': (payload: Notification) => void;
   'presence:changed': (payload: PresenceSignal) => void;
+  'sla:warning': (payload: SlaSignal) => void;
+  'sla:breached': (payload: SlaSignal) => void;
 }
 
 /** Answer of the events that take an acknowledgement. */

@@ -396,7 +396,7 @@ CHECK: exactamente uno de `user_id` / `customer_id` no es NULL. (Misma estructur
 | Tabla | Columnas |
 |---|---|
 | business_hours | id uuid PK, name varchar, timezone varchar (ej. `America/Argentina/Buenos_Aires`) |
-| business_hour_slots | id uuid PK, business_hours_id FK, day_of_week smallint (0 a 6), start_time time, end_time time |
+| business_hour_slots | id uuid PK, business_hours_id FK, day_of_week smallint (0 a 6), start_minute smallint, end_minute smallint (minutos desde las 00:00; 1440 = medianoche) |
 | holidays (post-MVP) | id uuid PK, business_hours_id FK, date date, name varchar |
 
 **sla_policies**
@@ -432,8 +432,10 @@ Valores semilla sugeridos: urgent 30 min / 4 h, high 1 h / 8 h, medium 4 h / 24 
 | sla_policy_id | uuid | FK → sla_policies, NULL |
 | first_response_due_at | timestamptz | |
 | resolution_due_at | timestamptz | |
+| first_response_warn_at, resolution_warn_at | timestamptz | 80 % del plazo en minutos hábiles: el job compara con `now()` |
 | first_responded_at | timestamptz | |
 | sla_paused_at | timestamptz | NULL si el reloj corre |
+| sla_paused_minutes | int | DEFAULT 0, minutos hábiles acumulados en pausa |
 | sla_first_response_state | sla_state | DEFAULT `ok` |
 | sla_resolution_state | sla_state | DEFAULT `ok` |
 | resolved_at, closed_at | timestamptz | |
@@ -631,8 +633,8 @@ erDiagram
         uuid id PK
         uuid business_hours_id FK
         smallint day_of_week
-        time start_time
-        time end_time
+        smallint start_minute
+        smallint end_minute
     }
     SLA_POLICIES {
         uuid id PK
@@ -848,7 +850,7 @@ apps/api/src/
 │   ├── automation/
 │   │   ├── rules-engine.ts       # evalúa condiciones (función pura)
 │   │   ├── assigner.ts           # round_robin / least_loaded en transacción
-│   │   └── queue.job.ts          # reintenta asignar tickets en cola
+│   │   └── automation.service.ts # reglas al crear, CRUD y drainQueue (la cola sin asignar)
 │   ├── activity/
 │   ├── notifications/
 │   ├── reports/
@@ -897,11 +899,12 @@ apps/api/src/
 1. Al crear el ticket (o cambiar prioridad) se busca la política activa de esa prioridad.
 2. `first_response_due_at = addBusinessMinutes(created_at, first_response_minutes, businessHours)` y lo mismo para la resolución.
 3. `first_responded_at` se completa con el primer mensaje **público** de un agente.
-4. Al pasar a `pending` u `on_hold` se guarda `sla_paused_at`. Al volver a `open`, se suman los minutos hábiles transcurridos en pausa a `resolution_due_at` y se limpia `sla_paused_at`.
-5. Al pasar a `resolved` se marca `sla_resolution_state = 'met'` si fue antes del vencimiento.
+4. Al pasar a `pending` u `on_hold` se guarda `sla_paused_at`. Al volver a `open`, los minutos hábiles en pausa se suman a `sla_paused_minutes`, se recalculan los vencimientos como `addBusinessMinutes(created_at, minutos de la política + sla_paused_minutes)` y se limpia `sla_paused_at`. El mismo cálculo sirve al crear y al cambiar la prioridad.
+5. Al pasar a `resolved` se marca `sla_resolution_state = 'met'` si fue antes del vencimiento. `resolved` también cuenta como pausa: si el ticket se reabre, el tiempo resuelto no corre y el estado vuelve a `ok` (o queda `breached`).
+   - Editar una política no recalcula los tickets abiertos: el cambio aplica a los tickets nuevos y a los que cambian de prioridad.
 6. **Job cada minuto** (`node-cron`):
-   - `UPDATE … SET sla_resolution_state = 'warning' WHERE state = 'ok' AND now() >= due - 20 % del total RETURNING id` → evento + notificación.
-   - `UPDATE … SET sla_resolution_state = 'breached' WHERE state IN ('ok','warning') AND now() > due RETURNING id` → evento + notificación al asignado y al supervisor (+ escalamiento si es `urgent`).
+   - `UPDATE … SET sla_resolution_state = 'warning' WHERE state = 'ok' AND now() >= resolution_warn_at RETURNING id` → evento + notificación al asignado (o al equipo si no hay).
+   - `UPDATE … SET sla_resolution_state = 'breached' WHERE state IN ('ok','warning') AND now() > due RETURNING id` → evento + notificación al asignado y a los líderes del equipo (si no hay, supervisores y admins). Lo mismo para la primera respuesta. Un `urgent` vencido solo notifica; la reasignación automática queda para la Etapa 6.
    - Usar `UPDATE … WHERE state = X RETURNING` hace que el job sea idempotente: un ticket solo cambia de estado una vez.
 7. `addBusinessMinutes` es una función pura con tests de casos borde: fin de semana, fuera de horario, cruce de medianoche, zona horaria.
 
@@ -919,7 +922,7 @@ ticket.created
             round_robin  → siguiente después de last_assigned_user_id (orden por user_id)
             least_loaded → menor cantidad de tickets activos (desempate: el que hace más tiempo no recibe uno)
             UPDATE tickets SET assignee_id …; UPDATE teams SET last_assigned_user_id …
-            INSERT ticket_events (type = 'assigned', actor = system, data = {rule, strategy})
+            INSERT ticket_events (type = 'auto_assigned', actor = system, data = {rule, strategy})
           COMMIT
         sin candidatos → queda en cola del equipo (assignee_id NULL)
 ```
@@ -927,6 +930,8 @@ ticket.created
 - **Job de cola** (cada minuto y también cuando un agente pasa a `online` o resuelve un ticket): toma los tickets sin asignar más antiguos / más urgentes y reintenta asignarlos.
 - **Auto-cierre** (cada hora): `resolved` con `resolved_at < now() - auto_close_days` → `closed`.
 - Las condiciones del motor de reglas son JSON validado con Zod (`field`, `op`, `value`), y el motor es una función pura fácil de testear.
+- Las reglas **no reemplazan** el equipo ni el agente que eligió el personal al crear el ticket; la prioridad y las etiquetas sí se aplican. Cada evento guarda la regla que hizo ese cambio.
+- Las reglas se evalúan antes de emitir `ticket.created`, así la respuesta, las notificaciones y el socket ya ven el ticket asignado.
 
 ### 5.7 Frontend (Next.js)
 
@@ -1249,14 +1254,14 @@ Estimaciones para una persona trabajando a tiempo parcial. **MVP = Etapas 0 a 5.
 - **Entregable:** demo en dos navegadores (cliente y agente) chateando y compartiendo archivos.
 
 ### Etapa 4: SLA y automatización de asignaciones (MVP) · ~2 semanas
-- [ ] Horario laboral y políticas SLA (CRUD + seed).
-- [ ] `addBusinessMinutes` con tests de casos borde.
-- [ ] Cálculo de vencimientos, pausa / reanudación, recálculo al cambiar prioridad.
-- [ ] Job de SLA idempotente con alertas `warning` y `breached`.
-- [ ] Badges SLA y vista "SLA en riesgo".
-- [ ] Motor de reglas + constructor de reglas en la UI + endpoint de simulación.
-- [ ] Estrategias `round_robin` y `least_loaded` con `FOR UPDATE`; test de concurrencia (N tickets en paralelo → reparto parejo).
-- [ ] Cola de tickets sin asignar y job de reintento.
+- [x] Horario laboral y políticas SLA (CRUD + seed).
+- [x] `addBusinessMinutes` con tests de casos borde.
+- [x] Cálculo de vencimientos, pausa / reanudación, recálculo al cambiar prioridad.
+- [x] Job de SLA idempotente con alertas `warning` y `breached`.
+- [x] Badges SLA y vista "SLA en riesgo".
+- [x] Motor de reglas + constructor de reglas en la UI + endpoint de simulación.
+- [x] Estrategias `round_robin` y `least_loaded` con `FOR UPDATE`; test de concurrencia (N tickets en paralelo → reparto parejo).
+- [x] Cola de tickets sin asignar y job de reintento (`drainQueue` cada minuto, al conectarse un agente y al liberarse lugar).
 - **Entregable:** un ticket urgente se asigna solo, muestra su cuenta regresiva y alerta al vencer.
 
 ### Etapa 5: Dashboard y publicación (MVP) · ~1,5 semanas

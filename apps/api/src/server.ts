@@ -7,9 +7,12 @@ import { createLogger } from './lib/logger';
 import { createMailer } from './lib/mailer';
 import { EventBus } from './lib/event-bus';
 import { createStorage } from './lib/storage';
+import { startJobs } from './jobs/scheduler';
+import type { AutomationService } from './modules/automation/automation.service';
+import { runSlaCheck } from './modules/sla/sla.job';
 import { createRealtime } from './realtime/socket';
 
-/** One Node process: Express and Socket.IO (and the jobs of stage 4) share this http.Server. */
+/** One Node process: Express, Socket.IO and the background jobs share this http.Server. */
 async function main(): Promise<void> {
   const env = parseEnv(process.env);
   const logger = createLogger(env);
@@ -22,8 +25,12 @@ async function main(): Promise<void> {
   }
 
   const bus = new EventBus(logger);
+  let automation: AutomationService | undefined;
   const app = createApp({
     bus,
+    onServices: (services) => {
+      automation = services.automation;
+    },
     env,
     logger,
     db: prisma,
@@ -46,6 +53,17 @@ async function main(): Promise<void> {
     origins: env.WEB_ORIGIN,
   });
   server.listen(env.PORT, () => logger.info(`API listening on http://localhost:${env.PORT}`));
+  const jobs = startJobs(
+    [
+      { name: 'sla-check', schedule: '* * * * *', run: () => runSlaCheck(prisma, bus) },
+      {
+        name: 'assignment-queue',
+        schedule: '* * * * *',
+        run: async () => automation?.drainQueue(),
+      },
+    ],
+    logger,
+  );
 
   let closing = false;
   const shutdown = (signal: string) => {
@@ -53,9 +71,12 @@ async function main(): Promise<void> {
     closing = true;
     logger.info({ signal }, 'Shutting down');
     // Closing Socket.IO also closes the http.Server.
-    void realtime.close().finally(() => {
-      void prisma.$disconnect().finally(() => process.exit(0));
-    });
+    void jobs
+      .stop()
+      .then(() => realtime.close())
+      .finally(() => {
+        void prisma.$disconnect().finally(() => process.exit(0));
+      });
     // Do not hang forever on open keep-alive connections.
     setTimeout(() => process.exit(1), 10_000).unref();
   };

@@ -3,6 +3,7 @@ import type {
   Notification,
   PresenceStatus,
   ReadReceipt,
+  TicketPriority,
   TicketStatus,
 } from '@helpdesk/shared';
 import type { Logger } from 'pino';
@@ -36,6 +37,14 @@ export interface DomainEvents {
   'ticket.read': { ticket: TicketRef; receipt: ReadReceipt };
   'presence.changed': { userId: string; presence: PresenceStatus };
   'notification.created': { userId: string; notification: Notification };
+  /** The SLA job raised a state (RF-36): 80 % reached or due date passed. */
+  'ticket.sla': {
+    ticket: TicketRef;
+    kind: 'warning' | 'breached';
+    target: 'first_response' | 'resolution';
+    priority: TicketPriority;
+    dueAt: string;
+  };
 }
 
 export type DomainEventName = keyof DomainEvents;

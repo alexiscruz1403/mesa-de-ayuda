@@ -33,6 +33,9 @@ export const ticketSummarySchema = z.object({
   tags: z.array(tagSchema),
   firstResponseDueAt: z.iso.datetime().nullable(),
   resolutionDueAt: z.iso.datetime().nullable(),
+  /** From here the SLA is «en riesgo» (80 % of its business time). */
+  firstResponseWarnAt: z.iso.datetime().nullable(),
+  resolutionWarnAt: z.iso.datetime().nullable(),
   slaFirstResponseState: slaStateSchema,
   slaResolutionState: slaStateSchema,
   slaPausedAt: z.iso.datetime().nullable(),
@@ -66,6 +69,12 @@ export const ticketEventTypes = [
   'unassigned',
   'tag_added',
   'tag_removed',
+  // Stage 4: SLA and automation.
+  'sla_warning',
+  'sla_breached',
+  'sla_met',
+  'rule_applied',
+  'auto_assigned',
 ] as const;
 export type TicketEventType = (typeof ticketEventTypes)[number];
 

@@ -1,12 +1,14 @@
 import { z } from 'zod';
 import { paginationQuerySchema } from './pagination.js';
 
-/** In-app notifications for staff (RF-49). SLA types arrive in stage 4. */
+/** In-app notifications for staff (RF-49, RF-36). */
 export const notificationTypes = [
   'ticket_assigned',
   'new_message',
   'new_ticket',
   'ticket_status',
+  'sla_warning',
+  'sla_breached',
 ] as const;
 export type NotificationType = (typeof notificationTypes)[number];
 

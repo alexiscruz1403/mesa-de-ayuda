@@ -299,12 +299,18 @@ model Ticket {
   teamId                String?        @map("team_id") @db.Uuid
   assigneeId            String?        @map("assignee_id") @db.Uuid
   createdByUserId       String?        @map("created_by_user_id") @db.Uuid
-  /// SLA columns: filled by stage 4.
+  /// SLA (stage 4, SPEC §5.5). Due dates come from the policy of the ticket's priority.
   slaPolicyId           String?        @map("sla_policy_id") @db.Uuid
   firstResponseDueAt    DateTime?      @map("first_response_due_at") @db.Timestamptz
   resolutionDueAt       DateTime?      @map("resolution_due_at") @db.Timestamptz
+  /// 80 % of the time in business minutes: from here the SLA is «en riesgo».
+  firstResponseWarnAt   DateTime?      @map("first_response_warn_at") @db.Timestamptz
+  resolutionWarnAt      DateTime?      @map("resolution_warn_at") @db.Timestamptz
   firstRespondedAt      DateTime?      @map("first_responded_at") @db.Timestamptz
+  /// Set while the clock stops (pending, on_hold, resolved).
   slaPausedAt           DateTime?      @map("sla_paused_at") @db.Timestamptz
+  /// Business minutes spent paused so far; they push the due dates forward.
+  slaPausedMinutes      Int            @default(0) @map("sla_paused_minutes")
   slaFirstResponseState SlaState       @default(ok) @map("sla_first_response_state")
   slaResolutionState    SlaState       @default(ok) @map("sla_resolution_state")
   resolvedAt            DateTime?      @map("resolved_at") @db.Timestamptz
@@ -320,6 +326,7 @@ model Ticket {
   team       Team?         @relation(fields: [teamId], references: [id], onDelete: SetNull)
   assignee   User?         @relation("TicketAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   createdBy  User?         @relation("TicketCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  slaPolicy  SlaPolicy?    @relation(fields: [slaPolicyId], references: [id], onDelete: SetNull)
   tags          TicketTag[]
   events        TicketEvent[]
   messages      Message[]
@@ -332,6 +339,7 @@ model Ticket {
   @@index([teamId, status])
   @@index([customerId, createdAt(sort: Desc)])
   @@index([updatedAt(sort: Desc), id])
+  @@index([slaResolutionState, resolutionWarnAt])
   @@map("tickets")
 }
 
@@ -453,4 +461,73 @@ model Notification {
 
   @@index([userId, readAt, createdAt(sort: Desc)])
   @@map("notifications")
+}
+
+// ─── SLA and automation (stage 4) ─────────────────────────────────────────────
+
+/** Working calendar (RF-33). Slots are local times of `timezone`. */
+model BusinessHours {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String   @db.VarChar(100)
+  /// IANA zone, e.g. America/Argentina/Buenos_Aires.
+  timezone  String   @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  slots    BusinessHourSlot[]
+  policies SlaPolicy[]
+
+  @@map("business_hours")
+}
+
+model BusinessHourSlot {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  businessHoursId String   @map("business_hours_id") @db.Uuid
+  /// 0 = Sunday … 6 = Saturday.
+  dayOfWeek       Int      @map("day_of_week") @db.SmallInt
+  /// Minutes from midnight; `end_minute` is exclusive (CHECK in SQL).
+  startMinute     Int      @map("start_minute") @db.SmallInt
+  endMinute       Int      @map("end_minute") @db.SmallInt
+
+  businessHours BusinessHours @relation(fields: [businessHoursId], references: [id], onDelete: Cascade)
+
+  @@index([businessHoursId])
+  @@map("business_hour_slots")
+}
+
+/** RF-32. One active policy per priority (partial unique index in SQL). */
+model SlaPolicy {
+  id                   String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                 String         @db.VarChar(100)
+  priority             TicketPriority
+  firstResponseMinutes Int            @map("first_response_minutes")
+  resolutionMinutes    Int            @map("resolution_minutes")
+  /// NULL = 24/7 calendar.
+  businessHoursId      String?        @map("business_hours_id") @db.Uuid
+  isActive             Boolean        @default(true) @map("is_active")
+  createdAt            DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  businessHours BusinessHours? @relation(fields: [businessHoursId], references: [id], onDelete: Restrict)
+  tickets       Ticket[]
+
+  @@map("sla_policies")
+}
+
+/** RF-38, RF-39. Conditions and actions are JSON validated with Zod (shared/automation.ts). */
+model AssignmentRule {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name           String   @db.VarChar(100)
+  position       Int
+  isActive       Boolean  @default(true) @map("is_active")
+  /// all | any
+  matchMode      String   @default("all") @map("match_mode") @db.VarChar(3)
+  conditions     Json     @default("[]")
+  actions        Json     @default("[]")
+  stopProcessing Boolean  @default(true) @map("stop_processing")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([position])
+  @@map("assignment_rules")
 }

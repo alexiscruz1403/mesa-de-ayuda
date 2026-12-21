@@ -90,6 +90,42 @@ export class NotificationsService {
         await this.notify(ticket.assigneeId, 'new_message', ticket, data);
       }
     });
+    this.registerSla();
+  }
+
+  /**
+   * RF-36, RF-42: at 80 % the assignee hears about it (or the team, if nobody has it); at the due
+   * date the leads of the team (or supervisors and admins) hear too. Urgent ones are only notified:
+   * reassigning them stays manual (automatic escalation is stage 6).
+   */
+  private registerSla(): void {
+    this.bus.on('ticket.sla', async ({ ticket, kind, target, priority, dueAt }) => {
+      const data = { target, priority, dueAt };
+      const owners = ticket.assigneeId ? [ticket.assigneeId] : await this.watchers(ticket);
+      if (kind === 'warning') {
+        await this.notifyMany(owners, [], 'sla_warning', ticket, data);
+        return;
+      }
+      const escalation = await this.leads(ticket);
+      await this.notifyMany([...owners, ...escalation], [], 'sla_breached', ticket, data);
+    });
+  }
+
+  /** The leads of the ticket's team; without a team or leads, supervisors and admins. */
+  private async leads(ticket: TicketRef): Promise<string[]> {
+    const active = { isActive: true, deletedAt: null };
+    if (ticket.teamId) {
+      const rows = await this.db.user.findMany({
+        where: { ...active, teamMemberships: { some: { teamId: ticket.teamId, isLead: true } } },
+        select: { id: true },
+      });
+      if (rows.length) return rows.map((r) => r.id);
+    }
+    const rows = await this.db.user.findMany({
+      where: { ...active, role: { in: ['supervisor', 'admin'] } },
+      select: { id: true },
+    });
+    return rows.map((r) => r.id);
   }
 
   /** Who looks after an unassigned ticket: its team's agents, or supervisors and admins. */
