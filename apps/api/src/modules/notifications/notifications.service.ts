@@ -43,13 +43,17 @@ export class NotificationsService {
   /** Subscribes to the domain events that notify someone. Call once per bus. */
   register(): void {
     this.bus.on('ticket.created', async ({ ticket, actor }) => {
+      const by = await this.actorName(actor);
       if (ticket.assigneeId && ticket.assigneeId !== actor?.id) {
-        await this.notify(ticket.assigneeId, 'ticket_assigned', ticket, {
-          by: await this.actorName(actor),
-        });
+        await this.notify(ticket.assigneeId, 'ticket_assigned', ticket, { by });
+      }
+      // A customer opened it from the portal: whoever should pick it up hears about it.
+      if (actor?.kind === 'customer') {
+        const exclude = [ticket.assigneeId];
+        await this.notifyMany(await this.watchers(ticket), exclude, 'new_ticket', ticket, { by });
       }
     });
-    this.bus.on('ticket.updated', async ({ ticket, actor, previous }) => {
+    this.bus.on('ticket.updated', async ({ ticket, actor, previous, statusChange }) => {
       if (
         ticket.assigneeId &&
         ticket.assigneeId !== previous.assigneeId &&
@@ -59,15 +63,61 @@ export class NotificationsService {
           by: await this.actorName(actor),
         });
       }
+      // The customer resolved or reopened it: the assignee should know.
+      if (statusChange && actor?.kind === 'customer' && ticket.assigneeId) {
+        await this.notify(ticket.assigneeId, 'ticket_status', ticket, {
+          by: await this.actorName(actor),
+          from: statusChange.from,
+          to: statusChange.to,
+        });
+      }
     });
     this.bus.on('message.created', async ({ ticket, message, actor }) => {
-      if (actor.kind !== 'customer' || !ticket.assigneeId) return;
-      await this.notify(ticket.assigneeId, 'new_message', ticket, {
+      const data = {
         by: message.author.name,
         preview: preview(message.body) || null,
         attachments: message.attachments.length,
-      });
+        isInternal: message.isInternal,
+      };
+      if (actor.kind === 'customer') {
+        // The assignee; with nobody assigned, the team; with no team, triage.
+        const to = ticket.assigneeId ? [ticket.assigneeId] : await this.watchers(ticket);
+        await this.notifyMany(to, [], 'new_message', ticket, data);
+        return;
+      }
+      // Another staff member replied or left a note on someone else's ticket.
+      if (ticket.assigneeId && ticket.assigneeId !== actor.id) {
+        await this.notify(ticket.assigneeId, 'new_message', ticket, data);
+      }
     });
+  }
+
+  /** Who looks after an unassigned ticket: its team's agents, or supervisors and admins. */
+  private async watchers(ticket: TicketRef): Promise<string[]> {
+    const active = { isActive: true, deletedAt: null };
+    const rows = ticket.teamId
+      ? await this.db.user.findMany({
+          where: { ...active, teamMemberships: { some: { teamId: ticket.teamId } } },
+          select: { id: true },
+        })
+      : await this.db.user.findMany({
+          where: { ...active, role: { in: ['supervisor', 'admin'] } },
+          select: { id: true },
+        });
+    return rows.map((r) => r.id);
+  }
+
+  private async notifyMany(
+    userIds: string[],
+    exclude: (string | null)[],
+    type: NotificationType,
+    ticket: TicketRef,
+    data: Record<string, unknown>,
+  ): Promise<void> {
+    const skip = new Set(exclude);
+    for (const userId of new Set(userIds)) {
+      if (!skip.has(userId)) await this.notify(userId, type, ticket, data);
+    }
   }
 
   async notify(
