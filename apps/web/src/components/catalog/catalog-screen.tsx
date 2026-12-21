@@ -10,7 +10,9 @@ import { PageHeader } from '@/components/page-header';
 import { NoResults, QueryError, RowsSkeleton } from '@/components/query-state';
 import { TagPill } from '@/components/tickets/indicators';
 import { useCategories, useTags } from '@/components/tickets/use-catalog';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { CardList, ListCard } from '@/components/ui/card-list';
 import { Table, Td, Th, Tr } from '@/components/ui/table';
 import { apiFetch } from '@/lib/api-client';
 import { useSession } from '@/lib/auth/auth-provider';
@@ -162,7 +164,50 @@ function CategoriesPanel({ onEdit }: { onEdit: (category: Category) => void }) {
           Solo un administrador puede editar las categorías.
         </p>
       ) : null}
-      <Table>
+      <CardList>
+        {categories.data.map((category) => (
+          <ListCard
+            key={category.id}
+            onOpen={canManage ? () => onEdit(category) : undefined}
+            openLabel={`Editar ${category.name}`}
+            muted={!category.isActive}
+            title={category.name}
+            meta={[category.defaultDepartment?.name, ticketCount(category.ticketCount)]
+              .filter(Boolean)
+              .join(' · ')}
+            badges={
+              <Badge tone={category.isActive ? 'ok' : 'neutral'}>
+                {category.isActive ? 'Activa' : 'Inactiva'}
+              </Badge>
+            }
+            actions={
+              canManage ? (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={toggle.isPending && toggle.variables?.id === category.id}
+                    onClick={() => toggle.mutate(category)}
+                  >
+                    {category.isActive ? 'Desactivar' : 'Activar'}
+                  </Button>
+                  {category.isActive || category.ticketCount === 0 ? (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Eliminar ${category.name}`}
+                      onClick={() => setDeleting(category)}
+                    >
+                      <Trash2 />
+                    </Button>
+                  ) : null}
+                </>
+              ) : null
+            }
+          />
+        ))}
+      </CardList>
+      <Table hideOnMobile>
         <thead>
           <tr>
             <Th>Nombre</Th>
@@ -283,7 +328,30 @@ function TagsPanel({ onEdit }: { onEdit: (tag: Tag) => void }) {
 
   return (
     <>
-      <Table>
+      <CardList>
+        {tags.data.map((tag) => (
+          <ListCard
+            key={tag.id}
+            onOpen={canManage ? () => onEdit(tag) : undefined}
+            openLabel={`Editar ${tag.name}`}
+            title={<TagPill tag={tag} />}
+            meta={ticketCount(tag.ticketCount)}
+            actions={
+              canManage ? (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Eliminar ${tag.name}`}
+                  onClick={() => setDeleting(tag)}
+                >
+                  <Trash2 />
+                </Button>
+              ) : null
+            }
+          />
+        ))}
+      </CardList>
+      <Table hideOnMobile>
         <thead>
           <tr>
             <Th>Etiqueta</Th>

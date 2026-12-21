@@ -185,7 +185,7 @@ export function HoursDialog({
             return (
               <div
                 key={day}
-                className="grid grid-cols-[112px_minmax(0,1fr)] items-start gap-3 py-1"
+                className="grid items-start gap-x-3 gap-y-1 py-1 sm:grid-cols-[112px_minmax(0,1fr)]"
               >
                 <Checkbox
                   label={label}
@@ -193,18 +193,18 @@ export function HoursDialog({
                   onChange={(e) =>
                     setRanges(day, e.target.checked ? [{ start: '09:00', end: '18:00' }] : [])
                   }
-                  className="pt-1.5"
+                  className="sm:pt-1.5"
                 />
                 <div className="flex flex-col gap-1.5">
                   {ranges.length === 0 ? (
-                    <span className="pt-1.5 text-[13px] text-ink-3">Cerrado</span>
+                    <span className="text-[13px] text-ink-3 max-sm:hidden sm:pt-1.5">Cerrado</span>
                   ) : (
                     ranges.map((range, i) => (
                       <div key={i} className="flex items-center gap-2">
                         <Input
                           type="time"
                           aria-label={`${label}, desde`}
-                          className="h-[32px] w-[112px] font-mono text-[13px]"
+                          className="h-[32px] min-w-0 flex-1 font-mono text-[13px] sm:w-[112px] sm:flex-none"
                           value={range.start}
                           onChange={(e) =>
                             setRanges(
@@ -217,7 +217,7 @@ export function HoursDialog({
                         <Input
                           type="time"
                           aria-label={`${label}, hasta`}
-                          className="h-[32px] w-[112px] font-mono text-[13px]"
+                          className="h-[32px] min-w-0 flex-1 font-mono text-[13px] sm:w-[112px] sm:flex-none"
                           value={range.end}
                           onChange={(e) =>
                             setRanges(

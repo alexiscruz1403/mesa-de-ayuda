@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
 import { NoResults, QueryError, RowsSkeleton } from '@/components/query-state';
 import { Button } from '@/components/ui/button';
+import { CardList, ListCard } from '@/components/ui/card-list';
 import { apiFetch } from '@/lib/api-client';
 import { errorMessage } from '@/lib/errors';
 import { ruleActionLabels, ruleFieldLabels, ruleOpLabels } from '@/lib/labels';
@@ -86,6 +87,18 @@ export function RulesScreen() {
     reorder.mutate(ids);
   };
 
+  const itemProps = (rule: AssignmentRule, i: number): RuleItemProps => ({
+    rule,
+    index: i,
+    last: i === (rules.data?.length ?? 0) - 1,
+    busy: reorder.isPending,
+    toggling: toggle.isPending && toggle.variables?.id === rule.id,
+    onMove: (delta) => move(i, delta),
+    onToggle: () => toggle.mutate(rule),
+    onEdit: () => setDialog({ rule }),
+    onDelete: () => setDeleting(rule),
+  });
+
   return (
     <>
       <PageHeader
@@ -114,22 +127,18 @@ export function RulesScreen() {
               description="Las reglas mandan cada ticket al equipo correcto según su asunto, prioridad, canal o cliente."
             />
           ) : (
-            <ol>
-              {rules.data.map((rule, i) => (
-                <RuleRow
-                  key={rule.id}
-                  rule={rule}
-                  index={i}
-                  last={i === rules.data.length - 1}
-                  busy={reorder.isPending}
-                  toggling={toggle.isPending && toggle.variables?.id === rule.id}
-                  onMove={(delta) => move(i, delta)}
-                  onToggle={() => toggle.mutate(rule)}
-                  onEdit={() => setDialog({ rule })}
-                  onDelete={() => setDeleting(rule)}
-                />
-              ))}
-            </ol>
+            <>
+              <CardList>
+                {rules.data.map((rule, i) => (
+                  <RuleCard key={rule.id} {...itemProps(rule, i)} />
+                ))}
+              </CardList>
+              <ol className="max-sm:hidden">
+                {rules.data.map((rule, i) => (
+                  <RuleRow key={rule.id} {...itemProps(rule, i)} />
+                ))}
+              </ol>
+            </>
           )}
         </section>
         <RuleTester />
@@ -154,17 +163,7 @@ export function RulesScreen() {
   );
 }
 
-function RuleRow({
-  rule,
-  index,
-  last,
-  busy,
-  toggling,
-  onMove,
-  onToggle,
-  onEdit,
-  onDelete,
-}: {
+type RuleItemProps = {
   rule: AssignmentRule;
   index: number;
   last: boolean;
@@ -174,7 +173,10 @@ function RuleRow({
   onToggle: () => void;
   onEdit: () => void;
   onDelete: () => void;
-}) {
+};
+
+/** «Si todas: Asunto contiene …» and «Entonces: …», shared by the row and the card. */
+function useRuleSummary(rule: AssignmentRule) {
   const { names } = useRuleOptions();
   const name = (value: string) => names.get(value) ?? value;
   const condition = (c: RuleCondition) => {
@@ -182,7 +184,70 @@ function RuleRow({
     return `${ruleFieldLabels[c.field]} ${ruleOpLabels[c.op]} «${value}»`;
   };
   const action = (a: RuleAction) => `${ruleActionLabels[a.type]} ${name(a.value)}`;
+  return (
+    <>
+      <p className="mt-1 text-[13px] text-ink-2">
+        <span className="text-ink-3">Si {rule.matchMode === 'all' ? 'todas' : 'alguna'}: </span>
+        {rule.conditions.map(condition).join(rule.matchMode === 'all' ? ' y ' : ' o ')}
+      </p>
+      <p className="mt-0.5 text-[13px] text-ink-2">
+        <span className="text-ink-3">Entonces: </span>
+        {rule.actions.map(action).join(' · ')}
+      </p>
+    </>
+  );
+}
 
+/** `card`: on its own line, so no leading «·». */
+function RuleTags({ rule, card = false }: { rule: AssignmentRule; card?: boolean }) {
+  return (
+    <>
+      {!rule.isActive ? (
+        <span className="inline-flex h-[20px] items-center rounded-full bg-surface-3 px-2 text-[11.5px] font-medium text-ink-3">
+          Inactiva
+        </span>
+      ) : null}
+      {rule.stopProcessing ? (
+        <span className="text-[12px] font-normal text-ink-3">
+          {card ? 'Detiene las siguientes' : '· detiene las siguientes'}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/** Up, down and on/off: the same buttons in the row and in the card. */
+function RuleButtons({ rule, index, last, busy, toggling, onMove, onToggle }: RuleItemProps) {
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`Subir ${rule.name}`}
+        disabled={index === 0 || busy}
+        onClick={() => onMove(-1)}
+      >
+        <ArrowUp />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={`Bajar ${rule.name}`}
+        disabled={last || busy}
+        onClick={() => onMove(1)}
+      >
+        <ArrowDown />
+      </Button>
+      <Button variant="ghost" size="sm" disabled={toggling} onClick={onToggle}>
+        {rule.isActive ? 'Desactivar' : 'Activar'}
+      </Button>
+    </>
+  );
+}
+
+function RuleRow(props: RuleItemProps) {
+  const { rule, index, onEdit, onDelete } = props;
+  const summary = useRuleSummary(rule);
   return (
     <li
       className={cn(
@@ -196,46 +261,12 @@ function RuleRow({
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-2 text-[14px] font-medium">
           {rule.name}
-          {!rule.isActive ? (
-            <span className="inline-flex h-[20px] items-center rounded-full bg-surface-3 px-2 text-[11.5px] font-medium text-ink-3">
-              Inactiva
-            </span>
-          ) : null}
-          {rule.stopProcessing ? (
-            <span className="text-[12px] font-normal text-ink-3">· detiene las siguientes</span>
-          ) : null}
+          <RuleTags rule={rule} />
         </p>
-        <p className="mt-1 text-[13px] text-ink-2">
-          <span className="text-ink-3">Si {rule.matchMode === 'all' ? 'todas' : 'alguna'}: </span>
-          {rule.conditions.map(condition).join(rule.matchMode === 'all' ? ' y ' : ' o ')}
-        </p>
-        <p className="mt-0.5 text-[13px] text-ink-2">
-          <span className="text-ink-3">Entonces: </span>
-          {rule.actions.map(action).join(' · ')}
-        </p>
+        {summary}
       </div>
       <div className="flex shrink-0 items-start">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={`Subir ${rule.name}`}
-          disabled={index === 0 || busy}
-          onClick={() => onMove(-1)}
-        >
-          <ArrowUp />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={`Bajar ${rule.name}`}
-          disabled={last || busy}
-          onClick={() => onMove(1)}
-        >
-          <ArrowDown />
-        </Button>
-        <Button variant="ghost" size="sm" disabled={toggling} onClick={onToggle}>
-          {rule.isActive ? 'Desactivar' : 'Activar'}
-        </Button>
+        <RuleButtons {...props} />
         <Button variant="ghost" size="icon-sm" aria-label={`Editar ${rule.name}`} onClick={onEdit}>
           <Pencil />
         </Button>
@@ -249,5 +280,35 @@ function RuleRow({
         </Button>
       </div>
     </li>
+  );
+}
+
+/** Mobile: the rule as a card; tapping it opens the builder. */
+function RuleCard(props: RuleItemProps) {
+  const { rule, index, onEdit, onDelete } = props;
+  const summary = useRuleSummary(rule);
+  return (
+    <ListCard
+      onOpen={onEdit}
+      openLabel={`Editar ${rule.name}`}
+      muted={!rule.isActive}
+      leading={<span className="mt-0.5 block font-mono text-[12.5px] text-ink-3">{index + 1}</span>}
+      title={rule.name}
+      meta={summary}
+      badges={rule.isActive && !rule.stopProcessing ? null : <RuleTags rule={rule} card />}
+      actions={
+        <>
+          <RuleButtons {...props} />
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Eliminar ${rule.name}`}
+            onClick={onDelete}
+          >
+            <Trash2 />
+          </Button>
+        </>
+      }
+    />
   );
 }

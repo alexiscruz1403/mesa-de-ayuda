@@ -11,6 +11,7 @@ import { NoResults, QueryError, RowsSkeleton } from '@/components/query-state';
 import { SearchInput } from '@/components/search-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { CardList, ListCard } from '@/components/ui/card-list';
 import { Table, TableFooter, Td, Th, Tr } from '@/components/ui/table';
 import { apiFetch } from '@/lib/api-client';
 import { qs } from '@/lib/query-string';
@@ -119,7 +120,29 @@ function CustomersTab() {
           />
         ) : (
           <>
-            <Table>
+            <CardList>
+              {customers.map((customer) => (
+                <ListCard
+                  key={customer.id}
+                  href={`/app/customers/${customer.id}`}
+                  title={customer.fullName}
+                  meta={
+                    <>
+                      <span className="block truncate">{customer.email}</span>
+                      {customer.company ? (
+                        <span className="block truncate">{customer.company.name}</span>
+                      ) : null}
+                    </>
+                  }
+                  badges={
+                    <Badge tone={customer.hasAccount ? 'ok' : 'neutral'}>
+                      {customer.hasAccount ? 'Con cuenta' : 'Sin cuenta'}
+                    </Badge>
+                  }
+                />
+              ))}
+            </CardList>
+            <Table hideOnMobile>
               <thead>
                 <tr>
                   <Th>Cliente</Th>

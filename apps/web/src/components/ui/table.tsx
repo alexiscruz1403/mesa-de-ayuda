@@ -1,10 +1,17 @@
 import { type ComponentProps } from 'react';
 import { cn } from '@/lib/utils';
 
-/** Tables of DESIGN §6.3: header without background, 46 px rows separated by --line. */
-export function Table({ className, ...props }: ComponentProps<'table'>) {
+/**
+ * Tables of DESIGN §6.3: header without background, 46 px rows separated by --line.
+ * `hideOnMobile`: under 640 px the screen shows a `CardList` instead (no tables on mobile).
+ */
+export function Table({
+  className,
+  hideOnMobile = false,
+  ...props
+}: ComponentProps<'table'> & { hideOnMobile?: boolean }) {
   return (
-    <div className="overflow-x-auto">
+    <div className={cn('overflow-x-auto', hideOnMobile && 'max-sm:hidden')}>
       <table
         className={cn('w-full border-collapse text-left text-[13.5px]', className)}
         {...props}

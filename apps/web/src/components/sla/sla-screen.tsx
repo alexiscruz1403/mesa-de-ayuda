@@ -15,6 +15,7 @@ import { PageHeader } from '@/components/page-header';
 import { NoResults, QueryError, RowsSkeleton } from '@/components/query-state';
 import { PriorityIndicator } from '@/components/tickets/indicators';
 import { Button } from '@/components/ui/button';
+import { CardList, ListCard } from '@/components/ui/card-list';
 import { Table, Td, Th, Tr } from '@/components/ui/table';
 import { apiFetch } from '@/lib/api-client';
 import { errorMessage } from '@/lib/errors';
@@ -110,78 +111,121 @@ export function SlaScreen() {
         ) : policies.isError ? (
           <QueryError error={policies.error} onRetry={() => void policies.refetch()} />
         ) : (
-          <Table>
-            <thead>
-              <tr>
-                <Th>Prioridad</Th>
-                <Th>Política</Th>
-                <Th>Primera respuesta</Th>
-                <Th>Resolución</Th>
-                <Th>Horario</Th>
-                <Th>
-                  <span className="sr-only">Acciones</span>
-                </Th>
-              </tr>
-            </thead>
-            <tbody>
+          <>
+            <CardList>
               {byPriority.map((priority) => {
                 const policy = active(priority);
-                return (
-                  <Tr key={priority}>
-                    <Td>
-                      <PriorityIndicator priority={priority} />
-                    </Td>
-                    {policy ? (
-                      <PolicyCells policy={policy} />
-                    ) : (
-                      <Td colSpan={4} className="text-ink-3">
-                        Sin política: estos tickets no tienen vencimiento.
-                      </Td>
-                    )}
-                    <Td className="text-right whitespace-nowrap">
-                      {policy ? (
-                        <PolicyActions
-                          policy={policy}
-                          onEdit={() => setPolicyDialog({ policy })}
-                          onToggle={() => toggle.mutate(policy)}
-                          onDelete={() => setDeleting({ kind: 'policy', item: policy })}
-                          toggling={toggle.isPending && toggle.variables?.id === policy.id}
-                        />
-                      ) : (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setPolicyDialog({ policy: null, priority })}
-                        >
-                          <Plus aria-hidden />
-                          Crear
-                        </Button>
-                      )}
-                    </Td>
-                  </Tr>
+                return policy ? (
+                  <PolicyCard
+                    key={priority}
+                    policy={policy}
+                    onEdit={() => setPolicyDialog({ policy })}
+                    onToggle={() => toggle.mutate(policy)}
+                    onDelete={() => setDeleting({ kind: 'policy', item: policy })}
+                    toggling={toggle.isPending && toggle.variables?.id === policy.id}
+                  />
+                ) : (
+                  <ListCard
+                    key={priority}
+                    title={<PriorityIndicator priority={priority} />}
+                    meta="Sin política: estos tickets no tienen vencimiento."
+                    actions={
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setPolicyDialog({ policy: null, priority })}
+                      >
+                        <Plus aria-hidden />
+                        Crear
+                      </Button>
+                    }
+                  />
                 );
               })}
               {inactive.map((policy) => (
-                <Tr key={policy.id} className="text-ink-3">
-                  <Td>
-                    <span className="inline-flex h-[22px] items-center rounded-full bg-surface-3 px-2 text-[12px] font-medium">
-                      Inactiva
-                    </span>
-                  </Td>
-                  <PolicyCells policy={policy} />
-                  <Td className="text-right whitespace-nowrap">
-                    <PolicyActions
-                      policy={policy}
-                      onEdit={() => setPolicyDialog({ policy })}
-                      onToggle={() => toggle.mutate(policy)}
-                      onDelete={() => setDeleting({ kind: 'policy', item: policy })}
-                      toggling={toggle.isPending && toggle.variables?.id === policy.id}
-                    />
-                  </Td>
-                </Tr>
+                <PolicyCard
+                  key={policy.id}
+                  policy={policy}
+                  onEdit={() => setPolicyDialog({ policy })}
+                  onToggle={() => toggle.mutate(policy)}
+                  onDelete={() => setDeleting({ kind: 'policy', item: policy })}
+                  toggling={toggle.isPending && toggle.variables?.id === policy.id}
+                />
               ))}
-            </tbody>
-          </Table>
+            </CardList>
+            <Table hideOnMobile>
+              <thead>
+                <tr>
+                  <Th>Prioridad</Th>
+                  <Th>Política</Th>
+                  <Th>Primera respuesta</Th>
+                  <Th>Resolución</Th>
+                  <Th>Horario</Th>
+                  <Th>
+                    <span className="sr-only">Acciones</span>
+                  </Th>
+                </tr>
+              </thead>
+              <tbody>
+                {byPriority.map((priority) => {
+                  const policy = active(priority);
+                  return (
+                    <Tr key={priority}>
+                      <Td>
+                        <PriorityIndicator priority={priority} />
+                      </Td>
+                      {policy ? (
+                        <PolicyCells policy={policy} />
+                      ) : (
+                        <Td colSpan={4} className="text-ink-3">
+                          Sin política: estos tickets no tienen vencimiento.
+                        </Td>
+                      )}
+                      <Td className="text-right whitespace-nowrap">
+                        {policy ? (
+                          <PolicyActions
+                            policy={policy}
+                            onEdit={() => setPolicyDialog({ policy })}
+                            onToggle={() => toggle.mutate(policy)}
+                            onDelete={() => setDeleting({ kind: 'policy', item: policy })}
+                            toggling={toggle.isPending && toggle.variables?.id === policy.id}
+                          />
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setPolicyDialog({ policy: null, priority })}
+                          >
+                            <Plus aria-hidden />
+                            Crear
+                          </Button>
+                        )}
+                      </Td>
+                    </Tr>
+                  );
+                })}
+                {inactive.map((policy) => (
+                  <Tr key={policy.id} className="text-ink-3">
+                    <Td>
+                      <span className="inline-flex h-[22px] items-center rounded-full bg-surface-3 px-2 text-[12px] font-medium">
+                        Inactiva
+                      </span>
+                    </Td>
+                    <PolicyCells policy={policy} />
+                    <Td className="text-right whitespace-nowrap">
+                      <PolicyActions
+                        policy={policy}
+                        onEdit={() => setPolicyDialog({ policy })}
+                        onToggle={() => toggle.mutate(policy)}
+                        onDelete={() => setDeleting({ kind: 'policy', item: policy })}
+                        toggling={toggle.isPending && toggle.variables?.id === policy.id}
+                      />
+                    </Td>
+                  </Tr>
+                ))}
+              </tbody>
+            </Table>
+          </>
         )}
       </section>
 
@@ -251,6 +295,64 @@ export function SlaScreen() {
   );
 }
 
+/** Mobile card of a policy: tapping it opens the edit dialog. */
+function PolicyCard({
+  policy,
+  onEdit,
+  onToggle,
+  onDelete,
+  toggling,
+}: {
+  policy: SlaPolicy;
+  onEdit: () => void;
+  onToggle: () => void;
+  onDelete: () => void;
+  toggling: boolean;
+}) {
+  return (
+    <ListCard
+      onOpen={onEdit}
+      openLabel={`Editar ${policy.name}`}
+      muted={!policy.isActive}
+      title={policy.name}
+      meta={
+        <>
+          <span className="block">
+            Primera respuesta {formatMinutes(policy.firstResponseMinutes)} · Resolución{' '}
+            {formatMinutes(policy.resolutionMinutes)}
+          </span>
+          <span className="block">{policy.businessHours?.name ?? '24/7'}</span>
+        </>
+      }
+      badges={
+        <>
+          <PriorityIndicator priority={policy.priority} />
+          {policy.isActive ? null : (
+            <span className="inline-flex h-[22px] items-center rounded-full bg-surface-3 px-2 text-[12px] font-medium text-ink-3">
+              Inactiva
+            </span>
+          )}
+        </>
+      }
+      actions={
+        <>
+          <Button variant="ghost" size="sm" disabled={toggling} onClick={onToggle}>
+            {policy.isActive ? 'Desactivar' : 'Activar'}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Eliminar ${policy.name}`}
+            onClick={onDelete}
+          >
+            <Trash2 />
+          </Button>
+        </>
+      }
+    />
+  );
+}
+
 function PolicyCells({ policy }: { policy: SlaPolicy }) {
   return (
     <>
@@ -309,11 +411,11 @@ function HoursCard({
     <section className="rounded-lg bg-surface px-4 py-3 shadow-ring">
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="flex items-center gap-1.5 text-[14px] font-semibold">
+          <h3 className="flex items-center gap-1.5 text-[14px] font-semibold break-words">
             <Clock aria-hidden className="size-4 text-ink-3" strokeWidth={1.75} />
             {hours.name}
           </h3>
-          <p className="text-[12.5px] text-ink-3">
+          <p className="text-[12.5px] break-all text-ink-3">
             {hours.timezone} ·{' '}
             {used === 0 ? 'sin uso' : used === 1 ? '1 política' : `${used} políticas`}
           </p>
