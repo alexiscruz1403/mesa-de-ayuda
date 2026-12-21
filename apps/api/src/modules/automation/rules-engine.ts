@@ -30,12 +30,24 @@ export interface EngineRule {
   stopProcessing: boolean;
 }
 
+export interface RuleRef {
+  id: string;
+  name: string;
+}
+
 export interface EngineResult {
-  matched: { id: string; name: string }[];
+  matched: RuleRef[];
   teamId: string | null;
   assigneeId: string | null;
   priority: TicketPriority | null;
   tagIds: string[];
+  /** Which rule decided each value, for the activity log. */
+  source: {
+    team: RuleRef | null;
+    assignee: RuleRef | null;
+    priority: RuleRef | null;
+    tags: Record<string, RuleRef>;
+  };
 }
 
 /** Lowercase and without accents: «Facturación» matches «facturacion». */
@@ -106,23 +118,37 @@ export function evaluate(facts: TicketFacts, rules: readonly EngineRule[]): Engi
     assigneeId: null,
     priority: null,
     tagIds: [],
+    source: { team: null, assignee: null, priority: null, tags: {} },
   };
   for (const rule of rules) {
     if (!matchesRule(facts, rule)) continue;
-    result.matched.push({ id: rule.id, name: rule.name });
+    const ref = { id: rule.id, name: rule.name };
+    result.matched.push(ref);
     for (const action of rule.actions) {
       switch (action.type) {
         case 'set_team':
-          result.teamId ??= action.value;
+          if (result.teamId === null) {
+            result.teamId = action.value;
+            result.source.team = ref;
+          }
           break;
         case 'set_assignee':
-          result.assigneeId ??= action.value;
+          if (result.assigneeId === null) {
+            result.assigneeId = action.value;
+            result.source.assignee = ref;
+          }
           break;
         case 'set_priority':
-          result.priority ??= action.value;
+          if (result.priority === null) {
+            result.priority = action.value;
+            result.source.priority = ref;
+          }
           break;
         case 'add_tag':
-          if (!result.tagIds.includes(action.value)) result.tagIds.push(action.value);
+          if (!result.tagIds.includes(action.value)) {
+            result.tagIds.push(action.value);
+            result.source.tags[action.value] = ref;
+          }
           break;
       }
     }

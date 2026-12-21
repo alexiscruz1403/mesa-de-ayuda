@@ -109,7 +109,6 @@ export class AutomationService {
         type: 'rule_applied',
         data: { rule },
       }));
-      const by = result.matched[0]!;
       let teamId = ticket.teamId;
 
       if (!ticket.teamId && result.teamId) {
@@ -123,7 +122,12 @@ export class AutomationService {
           data.departmentId = team.departmentId;
           events.push({
             type: 'team_changed',
-            data: { from: null, to: { id: team.id, name: team.name }, reason: null, rule: by },
+            data: {
+              from: null,
+              to: { id: team.id, name: team.name },
+              reason: null,
+              rule: result.source.team,
+            },
           });
         }
       }
@@ -141,7 +145,11 @@ export class AutomationService {
           data.assigneeId = user.id;
           events.push({
             type: 'auto_assigned',
-            data: { to: { id: user.id, name: user.fullName }, strategy: 'rule', rule: by },
+            data: {
+              to: { id: user.id, name: user.fullName },
+              strategy: 'rule',
+              rule: result.source.assignee,
+            },
           });
           if (ticket.status === 'new') {
             data.status = 'open';
@@ -156,7 +164,7 @@ export class AutomationService {
         data.priority = result.priority;
         events.push({
           type: 'priority_changed',
-          data: { from: ticket.priority, to: result.priority, rule: by },
+          data: { from: ticket.priority, to: result.priority, rule: result.source.priority },
         });
         Object.assign(data, await this.sla.forPriority(ticket, result.priority, now));
       }
@@ -173,7 +181,10 @@ export class AutomationService {
         for (const tag of tags) {
           events.push({
             type: 'tag_added',
-            data: { tag: { id: tag.id, name: tag.name, color: tag.color }, rule: by },
+            data: {
+              tag: { id: tag.id, name: tag.name, color: tag.color },
+              rule: result.source.tags[tag.id] ?? null,
+            },
           });
         }
       }
@@ -184,7 +195,8 @@ export class AutomationService {
       });
     }
 
-    await this.assigner.assign(ticketId, result.matched[0] ?? null);
+    // The team's strategy picks the agent; credit the rule that sent it to that team, if any.
+    await this.assigner.assign(ticketId, ticket.teamId ? null : result.source.team);
   }
 
   // ─── Queue ──────────────────────────────────────────────────────────────────

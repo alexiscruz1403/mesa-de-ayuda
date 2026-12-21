@@ -69,6 +69,8 @@ describe('evaluate', () => {
   });
 
   it('keeps going without stopProcessing: the first value wins, tags add up', () => {
+    const a = { id: 'a', name: 'a' };
+    const b = { id: 'b', name: 'b' };
     const result = evaluate(facts, [
       rule({
         id: 'a',
@@ -90,14 +92,13 @@ describe('evaluate', () => {
       rule({ id: 'c', actions: [{ type: 'set_assignee', value: 'never' }] }),
     ]);
     expect(result).toEqual({
-      matched: [
-        { id: 'a', name: 'a' },
-        { id: 'b', name: 'b' },
-      ],
+      matched: [a, b],
       teamId: 'team-a',
       assigneeId: null,
       priority: 'urgent',
       tagIds: ['vip', 'billing'],
+      // Each value is credited to the rule that set it.
+      source: { team: a, assignee: null, priority: b, tags: { vip: a, billing: b } },
     });
   });
 

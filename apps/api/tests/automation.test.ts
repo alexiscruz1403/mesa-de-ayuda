@@ -79,6 +79,41 @@ describe('assignment rules on new tickets (RF-38, RF-39)', () => {
     expect(notes.map((n) => n.type)).toEqual(['ticket_assigned']);
   });
 
+  it('credits each change to the rule that made it', async () => {
+    const supervisor = await signedIn(app, 'supervisor');
+    const customer = await signedIn(app, 'customer');
+    const agent = await signedIn(app, 'agent');
+    const team = await createTeam([agent.id], 'Nivel 2');
+    await online([agent.id]);
+    const vip = await db.tag.create({ data: { name: 'vip' } });
+    const first = await rule(supervisor.auth, {
+      name: 'Todo es VIP',
+      conditions: [{ field: 'channel', op: 'eq', value: 'portal' }],
+      actions: [{ type: 'add_tag', value: vip.id }],
+      stopProcessing: false,
+    });
+    const second = await rule(supervisor.auth, {
+      name: 'Caídas a Nivel 2',
+      conditions: [{ field: 'subject', op: 'contains', value: 'caído' }],
+      actions: [
+        { type: 'set_team', value: team.id },
+        { type: 'set_priority', value: 'urgent' },
+      ],
+    });
+
+    const ticket = await openTicket(customer.auth, 'El panel está caído');
+    const events = await db.ticketEvent.findMany({
+      where: { ticketId: ticket.id, type: { not: 'rule_applied' } },
+      orderBy: { createdAt: 'asc' },
+    });
+    const ruleOf = (type: string) =>
+      (events.find((e) => e.type === type)?.data as { rule?: { id: string } | null }).rule?.id;
+    expect(ruleOf('tag_added')).toBe(first.id);
+    expect(ruleOf('team_changed')).toBe(second.id);
+    expect(ruleOf('priority_changed')).toBe(second.id);
+    expect(ruleOf('auto_assigned')).toBe(second.id);
+  });
+
   it('does not replace the team or agent that staff chose', async () => {
     const supervisor = await signedIn(app, 'supervisor');
     const customer = await signedIn(app, 'customer');
