@@ -2,11 +2,15 @@ import 'dotenv/config';
 import { fakerES as faker } from '@faker-js/faker';
 import { parseEnv } from '../config/env';
 import { hashPassword } from '../lib/password';
+import type { Calendar } from '../modules/sla/business-time';
+import { type PolicyLike, onCreate, stateAt } from '../modules/sla/sla.calc';
 import { createPrisma } from './prisma';
 
 /**
- * Demo data (SPEC §8 stages 1 and 2, §9): 1 admin, 1 supervisor, 4 agents, 2 departments, 3 teams,
- * 20 customers, a few companies, categories, tags and ~60 tickets with their activity history. Idempotent: empties the stage tables and loads them again.
+ * Demo data (SPEC §8 stages 1 to 4, §9): 1 admin, 1 supervisor, 4 agents, 2 departments, 3 teams,
+ * 20 customers, a few companies, categories, tags, business hours, SLA policies, assignment rules
+ * and ~60 tickets with their activity history and SLA. Idempotent: empties the stage tables and
+ * loads them again.
  * Run with `pnpm db:seed` (or `prisma db seed`).
  */
 const DEMO_PASSWORD = 'Demo1234!';
@@ -20,7 +24,7 @@ async function main(): Promise<void> {
   try {
     await db.$transaction(async (tx) => {
       await tx.$executeRawUnsafe(
-        'TRUNCATE ticket_events, ticket_tags, tickets, tags, categories, refresh_tokens, password_reset_tokens, team_members, teams, departments, customers, companies, users CASCADE',
+        'TRUNCATE assignment_rules, sla_policies, business_hour_slots, business_hours, ticket_events, ticket_tags, tickets, tags, categories, refresh_tokens, password_reset_tokens, team_members, teams, departments, customers, companies, users CASCADE',
       );
 
       await tx.setting.upsert({
@@ -125,11 +129,20 @@ async function main(): Promise<void> {
         });
       }
 
+      const policies = await seedSla(tx);
+
       await seedTickets(tx, {
+        policies,
         demoCustomerId: demoCustomer.id,
         supervisorId: supervisor.id,
         agents: agents.map((a) => ({ id: a.id, fullName: a.fullName })),
         departments: { support, billing },
+        teams: { level1, level2, payments },
+      });
+
+      await seedRules(tx, {
+        companyId: companies[0]!.id,
+        billingId: billing.id,
         teams: { level1, level2, payments },
       });
     });
@@ -146,7 +159,121 @@ type Tx = Parameters<Parameters<ReturnType<typeof createPrisma>['$transaction']>
 type Named = { id: string; name: string };
 type Person = { id: string; fullName: string };
 
+// ─── SLA and rules (stage 4) ──────────────────────────────────────────────────
+
+type Policies = Record<'low' | 'medium' | 'high' | 'urgent', PolicyLike>;
+
+/**
+ * Monday to Friday, 9 to 18 in Buenos Aires, and the policies suggested in SPEC §4.3. Urgent
+ * tickets run 24/7: an outage does not wait for Monday (and the demo shows its countdown any day).
+ */
+async function seedSla(tx: Tx): Promise<Policies> {
+  const calendar: Calendar = {
+    timezone: 'America/Argentina/Buenos_Aires',
+    slots: [1, 2, 3, 4, 5].map((dayOfWeek) => ({
+      dayOfWeek,
+      startMinute: 9 * 60,
+      endMinute: 18 * 60,
+    })),
+  };
+  const hours = await tx.businessHours.create({
+    data: {
+      name: 'Lunes a viernes de 9 a 18',
+      timezone: calendar.timezone,
+      slots: { createMany: { data: [...calendar.slots] } },
+    },
+  });
+  const specs = [
+    ['urgent', 'Urgente', 30, 4 * 60, false],
+    ['high', 'Alta', 60, 8 * 60, true],
+    ['medium', 'Media', 4 * 60, 24 * 60, true],
+    ['low', 'Baja', 8 * 60, 48 * 60, true],
+  ] as const;
+  const policies = {} as Policies;
+  for (const [priority, label, first, resolution, inOfficeHours] of specs) {
+    const row = await tx.slaPolicy.create({
+      data: {
+        name: `Prioridad ${label.toLowerCase()}`,
+        priority,
+        firstResponseMinutes: first,
+        resolutionMinutes: resolution,
+        businessHoursId: inOfficeHours ? hours.id : null,
+      },
+    });
+    policies[priority] = {
+      id: row.id,
+      firstResponseMinutes: first,
+      resolutionMinutes: resolution,
+      calendar: inOfficeHours ? calendar : null,
+    };
+  }
+  return policies;
+}
+
+/** A few rules that show the engine: VIP company, billing words, outages and a catch-all. */
+async function seedRules(
+  tx: Tx,
+  ctx: {
+    companyId: string;
+    billingId: string;
+    teams: { level1: Named; level2: Named; payments: Named };
+  },
+): Promise<void> {
+  const tags = await tx.tag.findMany();
+  const tag = (name: string) => tags.find((t) => t.name === name)!.id;
+  const rules = [
+    {
+      name: 'Clientes de Acme son VIP',
+      conditions: [{ field: 'company', op: 'eq', value: ctx.companyId }],
+      actions: [{ type: 'add_tag', value: tag('vip') }],
+      stopProcessing: false,
+    },
+    {
+      name: 'Caídas y errores graves a Nivel 2',
+      matchMode: 'any',
+      conditions: [
+        { field: 'subject', op: 'contains', value: 'error 500, caído, caída, no anda nada' },
+      ],
+      actions: [
+        { type: 'set_team', value: ctx.teams.level2.id },
+        { type: 'set_priority', value: 'urgent' },
+        { type: 'add_tag', value: tag('bug') },
+      ],
+    },
+    {
+      name: 'Pagos y facturas a Cobranzas',
+      matchMode: 'any',
+      conditions: [
+        { field: 'subject', op: 'contains', value: 'factura, cobro, cobraron, débito, pago' },
+        { field: 'department', op: 'eq', value: ctx.billingId },
+      ],
+      actions: [
+        { type: 'set_team', value: ctx.teams.payments.id },
+        { type: 'add_tag', value: tag('facturación') },
+      ],
+    },
+    {
+      name: 'El resto del portal a Nivel 1',
+      conditions: [{ field: 'channel', op: 'eq', value: 'portal' }],
+      actions: [{ type: 'set_team', value: ctx.teams.level1.id }],
+    },
+  ];
+  for (const [index, rule] of rules.entries()) {
+    await tx.assignmentRule.create({
+      data: {
+        name: rule.name,
+        position: index + 1,
+        matchMode: rule.matchMode ?? 'all',
+        conditions: rule.conditions,
+        actions: rule.actions,
+        stopProcessing: rule.stopProcessing ?? true,
+      },
+    });
+  }
+}
+
 interface TicketSeedContext {
+  policies: Policies;
   demoCustomerId: string;
   supervisorId: string;
   agents: Person[];
@@ -305,6 +432,8 @@ async function seedTickets(tx: Tx, ctx: TicketSeedContext): Promise<void> {
         ...staffActor(ctx.supervisorId),
       });
     }
+    // The agent answers when they take the ticket: that is its first response.
+    let respondedAt: Date | null = null;
     if (assignee) {
       events.push({
         type: 'assigned',
@@ -312,10 +441,11 @@ async function seedTickets(tx: Tx, ctx: TicketSeedContext): Promise<void> {
         createdAt: new Date(step()),
         ...staffActor(ctx.supervisorId),
       });
+      respondedAt = new Date(step());
       events.push({
         type: 'status_changed',
         data: { from: 'new', to: 'open', reason: null },
-        createdAt: new Date(step()),
+        createdAt: respondedAt,
         ...staffActor(assignee.id),
       });
     }
@@ -338,6 +468,7 @@ async function seedTickets(tx: Tx, ctx: TicketSeedContext): Promise<void> {
     }
     let resolvedAt: Date | null = null;
     let closedAt: Date | null = null;
+    let pausedAt: Date | null = null;
     const path: Record<string, string[]> = {
       new: [],
       open: [],
@@ -351,6 +482,7 @@ async function seedTickets(tx: Tx, ctx: TicketSeedContext): Promise<void> {
       const when = new Date(Math.min(step(), now - 5 * 60 * 1000));
       if (to === 'resolved') resolvedAt = when;
       if (to === 'closed') closedAt = when;
+      if (to === 'pending' || to === 'on_hold') pausedAt = when;
       events.push({
         type: 'status_changed',
         data: { from, to, reason: null },
@@ -361,13 +493,22 @@ async function seedTickets(tx: Tx, ctx: TicketSeedContext): Promise<void> {
     }
     const finalStatus = assignee || status === 'new' ? status : 'new';
     const lastEvent = events.at(-1)!.createdAt;
+    const finalPriority = assignee ? priority : 'medium';
+    const sla = slaColumns(ctx.policies[finalPriority], {
+      createdAt,
+      respondedAt,
+      resolvedAt: finalStatus === status ? resolvedAt : null,
+      pausedAt: finalStatus === status ? pausedAt : null,
+      now: new Date(now),
+    });
 
     await tx.ticket.create({
       data: {
         subject: faker.helpers.arrayElement(subjects[category.name]!),
         description: faker.helpers.arrayElement(descriptions),
         status: finalStatus,
-        priority: assignee ? priority : 'medium',
+        priority: finalPriority,
+        ...sla,
         channel,
         customerId,
         categoryId: category.id,
@@ -392,6 +533,41 @@ async function seedTickets(tx: Tx, ctx: TicketSeedContext): Promise<void> {
       },
     });
   }
+}
+
+/**
+ * SLA columns of a seeded ticket, as if the app had followed it: due dates from its creation, the
+ * first response when the agent took it, met or breached when resolved, and the state at the
+ * moment the clock stopped (or now, if it still runs).
+ */
+function slaColumns(
+  policy: PolicyLike,
+  at: {
+    createdAt: Date;
+    respondedAt: Date | null;
+    resolvedAt: Date | null;
+    pausedAt: Date | null;
+    now: Date;
+  },
+) {
+  const dates = onCreate(at.createdAt, policy);
+  const firstDue = dates.firstResponseDueAt!;
+  const resolutionDue = dates.resolutionDueAt!;
+  const stoppedAt = at.resolvedAt ?? at.pausedAt;
+  const evaluatedAt = stoppedAt ?? at.now;
+  const settled = (when: Date, due: Date) =>
+    when <= due ? ('met' as const) : ('breached' as const);
+  return {
+    ...dates,
+    firstRespondedAt: at.respondedAt,
+    slaPausedAt: stoppedAt,
+    slaFirstResponseState: at.respondedAt
+      ? settled(at.respondedAt, firstDue)
+      : stateAt(evaluatedAt, dates.firstResponseWarnAt!, firstDue),
+    slaResolutionState: at.resolvedAt
+      ? settled(at.resolvedAt, resolutionDue)
+      : stateAt(evaluatedAt, dates.resolutionWarnAt!, resolutionDue),
+  };
 }
 
 main().catch((error: unknown) => {

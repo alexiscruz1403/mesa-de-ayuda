@@ -46,7 +46,7 @@ const runs = (status: TicketStatus) => !pausedStatuses.includes(status);
 const rank: Record<SlaState, number> = { ok: 0, warning: 1, breached: 2, met: 3 };
 
 /** What the state should be at `now` for a due date. */
-function stateAt(now: Date, warnAt: Date, dueAt: Date): SlaState {
+export function stateAt(now: Date, warnAt: Date, dueAt: Date): SlaState {
   if (now > dueAt) return 'breached';
   if (now >= warnAt) return 'warning';
   return 'ok';
