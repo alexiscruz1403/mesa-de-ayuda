@@ -1,7 +1,7 @@
 # Local folders, not versioned
-.claude/
-design/
-docs/
+/.claude/
+/design/
+/docs/
 
 # Dependencies and builds
 node_modules/
