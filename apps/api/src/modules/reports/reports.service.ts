@@ -60,6 +60,13 @@ const priorityLabels: Record<string, string> = {
   high: 'Alta',
   urgent: 'Urgente',
 };
+const channelLabels: Record<string, string> = {
+  portal: 'Portal',
+  email: 'Email',
+  phone: 'Teléfono',
+  chat: 'Chat',
+  internal: 'Interno',
+};
 const slaLabels: Record<string, string> = {
   ok: 'En tiempo',
   warning: 'En riesgo',
@@ -215,7 +222,7 @@ export class ReportsService {
         row.subject,
         statusLabels[row.status] ?? row.status,
         priorityLabels[row.priority] ?? row.priority,
-        row.channel,
+        channelLabels[row.channel] ?? row.channel,
         row.customer,
         row.customerEmail,
         row.company,
