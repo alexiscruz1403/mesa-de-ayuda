@@ -82,7 +82,7 @@ function Loaded({ ticket }: { ticket: TicketDetail }) {
   );
 
   return (
-    <div className="grid items-start gap-4 nav:grid-cols-[minmax(0,1fr)_var(--side-w)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 nav:grid-cols-[minmax(0,1fr)_var(--side-w)]">
       <div className="flex min-w-0 flex-col gap-4">
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
@@ -225,7 +225,7 @@ function PropertiesPanel({
   const isAgent = user?.role === 'agent';
 
   return (
-    <aside aria-label="Propiedades del ticket" className="flex flex-col gap-4">
+    <aside aria-label="Propiedades del ticket" className="flex min-w-0 flex-col gap-4">
       <section className="rounded-lg bg-surface px-4 py-3 shadow-ring">
         <h2 className="mb-1 text-[14px] font-semibold">Propiedades</h2>
         <Prop label="Estado">
