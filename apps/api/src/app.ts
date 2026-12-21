@@ -16,6 +16,8 @@ import { requestLogger } from './middlewares/request-logger';
 import { attachmentsRoutes } from './modules/attachments/attachments.routes';
 import { AttachmentsService } from './modules/attachments/attachments.service';
 import { authRoutes } from './modules/auth/auth.routes';
+import { automationRoutes } from './modules/automation/automation.routes';
+import { AutomationService } from './modules/automation/automation.service';
 import { AuthService } from './modules/auth/auth.service';
 import { catalogRoutes } from './modules/catalog/catalog.routes';
 import { CatalogService } from './modules/catalog/catalog.service';
@@ -56,6 +58,8 @@ export interface AppDeps {
   version: string;
   /** Domain events, shared with Socket.IO (server.ts). Tests get a fresh one by default. */
   bus?: EventBus;
+  /** Receives the services the background jobs need (server.ts). */
+  onServices?: (services: { automation: AutomationService }) => void;
 }
 
 export function createApp(deps: AppDeps): Express {
@@ -84,12 +88,15 @@ export function createApp(deps: AppDeps): Express {
   const organizationService = new OrganizationService(deps.db);
   const customersService = new CustomersService(deps.db, authService);
   const catalogService = new CatalogService(deps.db);
-  const ticketsService = new TicketsService(deps.db, bus);
+  const automationService = new AutomationService(deps.db, bus);
+  automationService.register();
+  const ticketsService = new TicketsService(deps.db, bus, automationService);
   const messagesService = new MessagesService(deps.db, bus);
   const attachmentsService = new AttachmentsService(deps.db, deps.storage);
   const slaService = new SlaService(deps.db);
   const notificationsService = new NotificationsService(deps.db, bus);
   notificationsService.register();
+  deps.onServices?.({ automation: automationService });
   const auth = authenticate(env);
   const rateLimit = env.NODE_ENV !== 'test';
 
@@ -115,6 +122,7 @@ export function createApp(deps: AppDeps): Express {
   api.use(customersRoutes(customersService, auth));
   api.use(catalogRoutes(catalogService, auth));
   api.use(slaRoutes(slaService, auth));
+  api.use(automationRoutes(automationService, auth));
   app.use(API_PREFIX, api);
 
   app.use(notFound);

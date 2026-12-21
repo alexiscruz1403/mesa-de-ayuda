@@ -30,6 +30,7 @@ import { toPage } from '../../lib/pagination';
 import type { EventBus } from '../../lib/event-bus';
 import { type EventInput, activity } from '../activity/activity.repository';
 import { messages, toMessageDto } from '../messages/messages.repository';
+import type { AutomationService } from '../automation/automation.service';
 import { SlaService } from '../sla/sla.service';
 import { toTicketRef } from './ticket-access';
 import { scopeWhere } from './tickets.policy';
@@ -65,6 +66,8 @@ export class TicketsService {
   constructor(
     private readonly db: Db,
     private readonly bus: EventBus,
+    /** Rules and strategies for new tickets (stage 4). Optional so tests can leave it out. */
+    private readonly automation?: AutomationService,
   ) {
     this.repo = new TicketsRepository(db);
     this.sla = new SlaService(db);
@@ -399,7 +402,7 @@ export class TicketsService {
   ): Promise<TicketDetail> {
     const createdAt = new Date();
     const sla = await this.sla.forCreate(input.data.priority ?? 'medium', createdAt);
-    const ticket = await this.db.$transaction(async (tx) => {
+    let ticket = await this.db.$transaction(async (tx) => {
       const created = await tx.ticket.create({
         data: {
           ...input.data,
@@ -416,6 +419,12 @@ export class TicketsService {
       ]);
       return this.repo.findById(tx, created.id);
     });
+    // Rules and auto-assignment run before anyone hears about the ticket, so the answer, the
+    // notifications and the sockets all see where it ended up (SPEC §5.6).
+    if (this.automation) {
+      await this.automation.onTicketCreated(ticket.id);
+      ticket = await this.repo.findById(this.db, ticket.id);
+    }
     await this.bus.emit('ticket.created', { ticket: toTicketRef(ticket), actor });
     return toDetailDto(ticket);
   }

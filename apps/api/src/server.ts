@@ -8,6 +8,7 @@ import { createMailer } from './lib/mailer';
 import { EventBus } from './lib/event-bus';
 import { createStorage } from './lib/storage';
 import { startJobs } from './jobs/scheduler';
+import type { AutomationService } from './modules/automation/automation.service';
 import { runSlaCheck } from './modules/sla/sla.job';
 import { createRealtime } from './realtime/socket';
 
@@ -24,8 +25,12 @@ async function main(): Promise<void> {
   }
 
   const bus = new EventBus(logger);
+  let automation: AutomationService | undefined;
   const app = createApp({
     bus,
+    onServices: (services) => {
+      automation = services.automation;
+    },
     env,
     logger,
     db: prisma,
@@ -49,7 +54,14 @@ async function main(): Promise<void> {
   });
   server.listen(env.PORT, () => logger.info(`API listening on http://localhost:${env.PORT}`));
   const jobs = startJobs(
-    [{ name: 'sla-check', schedule: '* * * * *', run: () => runSlaCheck(prisma, bus) }],
+    [
+      { name: 'sla-check', schedule: '* * * * *', run: () => runSlaCheck(prisma, bus) },
+      {
+        name: 'assignment-queue',
+        schedule: '* * * * *',
+        run: async () => automation?.drainQueue(),
+      },
+    ],
     logger,
   );
 
