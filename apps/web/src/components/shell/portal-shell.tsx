@@ -1,12 +1,10 @@
 'use client';
 
-import { Bell } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { type ReactNode } from 'react';
 import { Logo } from '@/components/logo';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { Button } from '@/components/ui/button';
 import { RequireSession } from '@/lib/auth/require-session';
 import { cn } from '@/lib/utils';
 import { AccountMenu } from './account-menu';
@@ -52,9 +50,6 @@ export function PortalShell({ children }: { children: ReactNode }) {
             })}
           </nav>
           <div className="ml-auto flex items-center gap-0.5 sm:gap-1">
-            <Button variant="ghost" size="icon" aria-label="Notificaciones" disabled>
-              <Bell />
-            </Button>
             <ThemeToggle />
             <AccountMenu />
           </div>
