@@ -10,7 +10,18 @@ import {
   ticketStatuses,
 } from '@helpdesk/shared';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Check, ChevronRight, GitMerge, Hand, Mail, Plus, Users, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  ChevronRight,
+  GitMerge,
+  Hand,
+  Mail,
+  Plus,
+  ShieldAlert,
+  Users,
+  X,
+} from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, useState } from 'react';
 import { QueryError, RowsSkeleton } from '@/components/query-state';
@@ -411,6 +422,15 @@ function CustomerCard({ ticket }: { ticket: TicketDetail }) {
         <Mail aria-hidden className="size-3.5 text-ink-3" strokeWidth={1.75} />
         <span className="truncate">{customer.email}</span>
       </p>
+      {ticket.channel === 'chat' ? (
+        <p className="mt-2 flex items-start gap-2 rounded-md bg-warn-soft px-2.5 py-2 text-[12.5px] text-warn-ink">
+          <ShieldAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.75} />
+          <span>
+            <b className="font-semibold">Email sin verificar.</b> Lo escribió un visitante en el
+            chat: no compartas datos de la cuenta.
+          </span>
+        </p>
+      ) : null}
       {list.length > 0 ? (
         <>
           <h3 className="mt-4 mb-1 text-[13px] font-semibold">Otros tickets</h3>

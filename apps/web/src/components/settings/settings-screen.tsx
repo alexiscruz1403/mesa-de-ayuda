@@ -11,13 +11,23 @@ import { PageHeader } from '@/components/page-header';
 import { QueryError, RowsSkeleton } from '@/components/query-state';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Field, Input } from '@/components/ui/field';
+import { useSettings } from '@/components/chat/uploads';
 import { apiFetch } from '@/lib/api-client';
 import { applyApiError } from '@/lib/form-errors';
 import { queryKeys } from '@/lib/query-keys';
+import { WidgetSnippet } from './integrations';
 
-const fields = ['companyName', 'autoCloseDays', 'reopenWindowDays', 'autoEscalateUrgent'] as const;
+const fields = [
+  'companyName',
+  'autoCloseDays',
+  'reopenWindowDays',
+  'autoEscalateUrgent',
+  'widgetEnabled',
+  'aiClassification',
+  'aiSuggestions',
+] as const;
 
-/** General settings (admin): company name, auto-close, reopen window and escalation. */
+/** General settings (admin): company name, ticket lifecycle, escalation, widget, email and AI. */
 export function SettingsScreen() {
   const settings = useQuery({
     queryKey: queryKeys.generalSettings,
@@ -42,6 +52,7 @@ export function SettingsScreen() {
 
 function SettingsForm({ initial }: { initial: GeneralSettings }) {
   const queryClient = useQueryClient();
+  const publicSettings = useSettings().data;
   const form = useForm<GeneralSettings>({
     resolver: zodResolver(generalSettingsSchema),
     defaultValues: initial,
@@ -129,6 +140,49 @@ function SettingsForm({ initial }: { initial: GeneralSettings }) {
           label="Reasignar los tickets urgentes que vencen su SLA"
           hint="Pasan al agente del mismo equipo con menos carga que esté en línea. Los equipos con asignación manual no se tocan."
           {...form.register('autoEscalateUrgent')}
+        />
+      </section>
+
+      <section className="flex flex-col gap-4 rounded-lg bg-surface p-5 shadow-ring">
+        <h2 className="text-[14px] font-semibold">Widget de chat</h2>
+        <Checkbox
+          label="Recibir consultas desde el chat de tu sitio"
+          hint="Si lo desactivás, no se abren conversaciones nuevas; las que ya empezaron siguen."
+          {...form.register('widgetEnabled')}
+        />
+        <WidgetSnippet />
+      </section>
+
+      <section className="flex flex-col gap-2 rounded-lg bg-surface p-5 shadow-ring">
+        <h2 className="text-[14px] font-semibold">Tickets por email</h2>
+        <p className="text-[13.5px] text-ink-2">
+          {publicSettings?.inboundEmail ? (
+            <>
+              Los emails a <b className="font-semibold">{publicSettings.inboundEmail}</b> abren un
+              ticket. Las respuestas del equipo se leen en el portal.
+            </>
+          ) : (
+            'Desactivado. Se activa en el servidor, con la dirección y el webhook de Resend.'
+          )}
+        </p>
+      </section>
+
+      <section className="flex flex-col gap-3 rounded-lg bg-surface p-5 shadow-ring">
+        <h2 className="text-[14px] font-semibold">Inteligencia artificial</h2>
+        <p className="text-[13.5px] text-ink-2">
+          {publicSettings && !publicSettings.aiAvailable
+            ? 'Falta la clave de Google Gemini en el servidor: estas opciones no tienen efecto hasta cargarla.'
+            : 'Usa Google Gemini. En el nivel gratis, Google puede usar el texto para mejorar sus productos: no enviamos nombre, email ni empresa del cliente, ni las notas internas.'}
+        </p>
+        <Checkbox
+          label="Clasificar los tickets nuevos"
+          hint="Completa la categoría si falta y ajusta la prioridad de los que abre el cliente, antes de las reglas de asignación."
+          {...form.register('aiClassification')}
+        />
+        <Checkbox
+          label="Sugerir respuestas"
+          hint="El agente pide un borrador, lo revisa y lo envía. Nunca se envía solo."
+          {...form.register('aiSuggestions')}
         />
       </section>
 
