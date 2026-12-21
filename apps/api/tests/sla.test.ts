@@ -372,3 +372,72 @@ describe('SLA policies and business hours (SPEC §6)', () => {
       .expect(400);
   });
 });
+
+describe('Holidays (stage 6)', () => {
+  it('saves holidays with the calendar and keeps the SLA clock still on them', async () => {
+    const admin = await signedIn(app, 'admin');
+    const customer = await signedIn(app, 'customer');
+    // Every day of the week, all day: only the holiday stops the clock.
+    const allDay = [0, 1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({
+      dayOfWeek,
+      startMinute: 0,
+      endMinute: 1440,
+    }));
+    const today = new Date().toISOString().slice(0, 10);
+    const tomorrow = new Date(Date.now() + 24 * 60 * MIN).toISOString().slice(0, 10);
+    const hours = await request(app)
+      .post(`${api}/business-hours`)
+      .set('Authorization', admin.auth)
+      .send({
+        name: 'Todo el día',
+        timezone: 'UTC',
+        slots: allDay,
+        holidays: [
+          { date: tomorrow, name: 'Feriado de prueba' },
+          { date: today, name: 'Hoy también' },
+        ],
+      })
+      .expect(201);
+    expect(hours.body.holidays).toEqual([
+      { date: today, name: 'Hoy también' },
+      { date: tomorrow, name: 'Feriado de prueba' },
+    ]);
+    await request(app)
+      .post(`${api}/sla-policies`)
+      .set('Authorization', admin.auth)
+      .send({
+        name: 'Media',
+        priority: 'medium',
+        firstResponseMinutes: 60,
+        resolutionMinutes: 120,
+        businessHoursId: hours.body.id,
+      })
+      .expect(201);
+
+    // Created on a holiday followed by another one: the clock starts the day after tomorrow.
+    const ticket = await openTicket(customer.auth);
+    const start = new Date(`${tomorrow}T00:00:00Z`).getTime() + 24 * 60 * MIN;
+    expect(new Date(ticket.firstResponseDueAt!).getTime()).toBe(start + 60 * MIN);
+
+    // Duplicated dates are refused; the PUT replaces them all.
+    await request(app)
+      .put(`${api}/business-hours/${hours.body.id}`)
+      .set('Authorization', admin.auth)
+      .send({
+        name: 'Todo el día',
+        timezone: 'UTC',
+        slots: allDay,
+        holidays: [
+          { date: today, name: 'A' },
+          { date: today, name: 'B' },
+        ],
+      })
+      .expect(400);
+    const replaced = await request(app)
+      .put(`${api}/business-hours/${hours.body.id}`)
+      .set('Authorization', admin.auth)
+      .send({ name: 'Todo el día', timezone: 'UTC', slots: allDay })
+      .expect(200);
+    expect(replaced.body.holidays).toEqual([]);
+  });
+});
