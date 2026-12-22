@@ -1,11 +1,8 @@
 'use client';
 
 import {
-  type Page,
   type TicketSort,
-  type TicketSummary,
   type TicketView,
-  type ViewCounts,
   ticketPriorities,
   ticketSorts,
   ticketStatuses,
@@ -16,21 +13,21 @@ import { CircleCheck, Inbox, Plus, SearchX } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { QueuedTickets } from '@/components/offline/queued';
 import { PageHeader } from '@/components/page-header';
-import { NoResults, QueryError } from '@/components/query-state';
+import { NoResults, NotSaved, QueryError } from '@/components/query-state';
 import { RowsSkeleton } from '@/components/skeletons';
 import { FilterSelect, SearchInput } from '@/components/search-input';
 import { Button } from '@/components/ui/button';
 import { useLiveTickets } from '@/hooks/use-live-tickets';
 import { TableFooter } from '@/components/ui/table';
-import { apiFetch } from '@/lib/api-client';
 import { useSession } from '@/lib/auth/auth-provider';
 import { priorityLabels, statusLabels } from '@/lib/labels';
-import { qs } from '@/lib/query-string';
 import { queryKeys } from '@/lib/query-keys';
 import { TabPanel, Tabs } from '@/components/ui/tabs';
 import { useDebounced } from '@/lib/use-debounced';
 import { cn } from '@/lib/utils';
+import { inboxQuery, viewCountsQuery } from './ticket-lists';
 import { TicketTable } from './ticket-table';
 import { useTags, useTeams } from './use-catalog';
 
@@ -108,17 +105,8 @@ export function InboxScreen() {
   }, [q]);
 
   const query = { view, sort, q, ...filters };
-  const tickets = useInfiniteQuery({
-    queryKey: queryKeys.tickets(query),
-    queryFn: ({ pageParam }) =>
-      apiFetch<Page<TicketSummary>>(`/tickets${qs({ ...query, limit: 25, cursor: pageParam })}`),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.nextCursor ?? undefined,
-  });
-  const counts = useQuery({
-    queryKey: queryKeys.viewCounts,
-    queryFn: () => apiFetch<ViewCounts>('/tickets/views/counts'),
-  });
+  const tickets = useInfiniteQuery(inboxQuery(query));
+  const counts = useQuery(viewCountsQuery);
   const teams = useTeams();
   const tags = useTags();
 
@@ -145,6 +133,8 @@ export function InboxScreen() {
           </Button>
         }
       />
+
+      <QueuedTickets />
 
       <Tabs
         id="inbox"
@@ -285,7 +275,9 @@ export function InboxScreen() {
         value={view}
         className="overflow-hidden rounded-lg bg-surface shadow-ring"
       >
-        {tickets.isPending ? (
+        {tickets.isPending && tickets.isPaused ? (
+          <NotSaved />
+        ) : tickets.isPending ? (
           <RowsSkeleton rows={8} columns={6} rowHeight={51} />
         ) : tickets.isError ? (
           <QueryError error={tickets.error} onRetry={() => void tickets.refetch()} />

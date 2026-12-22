@@ -4,6 +4,7 @@ import {
   type AuthSession,
   apiErrorSchema,
 } from '@helpdesk/shared';
+import { reportFailure } from './offline/connection';
 
 /** Error answered by the API with the uniform body (SPEC §5.3), or a network failure (status 0). */
 export class ApiRequestError extends Error {
@@ -16,6 +17,16 @@ export class ApiRequestError extends Error {
     super(message);
     this.name = 'ApiRequestError';
   }
+}
+
+/** No answer from the API: no network, or a proxy saying that the API is down. */
+export function isConnectionError(error: unknown): boolean {
+  return error instanceof ApiRequestError && [0, 502, 503, 504].includes(error.status);
+}
+
+function networkError(): ApiRequestError {
+  reportFailure();
+  return new ApiRequestError(0, 'NETWORK_ERROR', 'No pudimos conectar con el servidor.');
 }
 
 // ─── Session (access token in memory; the refresh token lives in an httpOnly cookie) ───
@@ -54,7 +65,10 @@ async function requestRefresh(attempt = 0): Promise<AuthSession | null> {
       await wait(250 * (attempt + 1));
       return requestRefresh(attempt + 1);
     }
-    if (error instanceof ApiRequestError && error.status === 0) throw error;
+    // Only the API can end a session, not a server that is down.
+    if (error instanceof ApiRequestError && (error.status === 0 || error.status >= 500)) {
+      throw error;
+    }
     setSession(null);
     return null;
   }
@@ -106,10 +120,11 @@ export async function apiRequest<T>(path: string, init: ApiFetchInit = {}): Prom
       ...(json !== undefined && { body: JSON.stringify(json) }),
     });
   } catch {
-    throw new ApiRequestError(0, 'NETWORK_ERROR', 'No pudimos conectar con el servidor.');
+    throw networkError();
   }
   const body: unknown = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
+    if (res.status >= 500) reportFailure();
     const parsed = apiErrorSchema.safeParse(body);
     if (parsed.success) {
       const { code, message, details } = parsed.data.error;
@@ -150,9 +165,10 @@ async function requestFile(path: string): Promise<Download> {
       headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
     });
   } catch {
-    throw new ApiRequestError(0, 'NETWORK_ERROR', 'No pudimos conectar con el servidor.');
+    throw networkError();
   }
   if (!res.ok) {
+    if (res.status >= 500) reportFailure();
     const parsed = apiErrorSchema.safeParse(await res.json().catch(() => null));
     if (parsed.success) {
       const { code, message, details } = parsed.data.error;

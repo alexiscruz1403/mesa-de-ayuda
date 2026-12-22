@@ -18,6 +18,14 @@ import {
   useState,
 } from 'react';
 import { apiFetch, onSessionChange, refreshSession, setSession } from '@/lib/api-client';
+import { clearOutbox, closeOutbox } from '@/lib/offline/outbox';
+import { clearSavedData } from '@/lib/offline/persist';
+import {
+  type SavedSession,
+  clearSavedSession,
+  readSavedSession,
+  saveSession,
+} from '@/lib/offline/saved-session';
 
 /** `signed-out` is an explicit logout, so the guards send to /login without the "session ended" note. */
 type Status = 'loading' | 'authenticated' | 'anonymous' | 'signed-out';
@@ -33,20 +41,26 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-/** Restores the session from the refresh cookie on load and keeps it in sync. */
+/**
+ * Restores the session from the refresh cookie on load and keeps it in sync. Without a connection
+ * it goes on with the copy saved on the device (no token): `OfflineProvider` renews it later.
+ */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<Status>('loading');
-  const [session, setCurrent] = useState<AuthSession | null>(null);
+  const [session, setCurrent] = useState<SavedSession | null>(null);
 
   useEffect(() => {
     const off = onSessionChange((next) => {
+      if (next) saveSession(next);
+      else clearSavedSession();
       setCurrent(next);
       setStatus(next ? 'authenticated' : 'anonymous');
     });
     refreshSession().catch(() => {
-      // Network down: treat as signed out; the pages show their own error states.
-      setStatus('anonymous');
+      const saved = readSavedSession();
+      setCurrent(saved);
+      setStatus(saved ? 'authenticated' : 'anonymous');
     });
     return off;
   }, []);
@@ -63,12 +77,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return next;
   }, []);
 
+  const userId = session?.user.id;
   const logout = useCallback(async () => {
     await apiFetch('/auth/logout', { method: 'POST' }).catch(() => undefined);
     setSession(null);
     setStatus('signed-out');
     queryClient.clear();
-  }, [queryClient]);
+    closeOutbox();
+    // Nothing of theirs stays on the device.
+    if (userId) await Promise.allSettled([clearSavedData(userId), clearOutbox(userId)]);
+  }, [queryClient, userId]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

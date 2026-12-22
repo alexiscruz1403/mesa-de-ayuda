@@ -70,8 +70,10 @@ and answer from the console as the supervisor.
 - **CSV export** of the period's tickets from the dashboard, and **holidays** in the business hours.
 - **No lost work**: leaving a form with unsaved changes asks first, with the option to save; every
   screen has a refresh button and loads with skeletons shaped like its content.
-- **Installable (PWA)**: each role installs its own app from a banner or the account menu; without a
-  connection it shows an offline page and keeps no ticket data on the device.
+- **Installable (PWA)**: each role installs its own app from a banner or the account menu.
+- **Works offline**: without a connection a banner says so, recent and visited tickets stay readable,
+  and replies, internal notes and new tickets wait on the device and are sent once, by themselves, on
+  reconnection. The saved data expires after 7 days and is deleted on sign-out.
 - **Roles**: admin, supervisor, agent and customer, checked by the API on every endpoint.
 
 ## Architecture
@@ -205,7 +207,8 @@ Run `pnpm --filter @helpdesk/e2e exec playwright install chromium` once before t
   assignment, and the API endpoints against a real PostgreSQL database.
 - **End-to-end** (Playwright): the customer opens a ticket in the portal, the agent replies from the
   console, and the reply reaches the portal live without a reload; a visitor does the same from the
-  chat widget. Also the unsaved changes warning and the refresh button.
+  chat widget. Also the unsaved changes warning, the refresh button, and working offline: that one
+  needs the production build (`pnpm build`, then `start` in both apps), not `pnpm dev`.
 - **GitHub Actions**: format, lint, typecheck, tests and build on every pull request; the E2E job
   seeds a database and runs against the production builds; pushes to `main` deploy to the VPS.
 

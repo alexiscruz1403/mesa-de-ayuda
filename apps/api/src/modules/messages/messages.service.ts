@@ -13,6 +13,7 @@ import {
 import type { Db } from '../../db/prisma';
 import type { Prisma } from '../../generated/prisma/client';
 import type { Actor } from '../../lib/actor';
+import { isUniqueViolation } from '../../lib/db-errors';
 import {
   AppError,
   BadRequestError,
@@ -93,6 +94,9 @@ export class MessagesService {
   ): Promise<Message> {
     const ticket = await this.access.byNumber(actor, number);
     const isCustomer = actor.kind === 'customer';
+    // A retry whose first answer was lost: whatever happened to the ticket since, it was sent.
+    const sent = await this.findSent(actor, ticket.id, input.id);
+    if (sent) return sent;
     if (ticket.status === 'closed') {
       throw new ConflictError(
         'TICKET_CLOSED',
@@ -175,9 +179,10 @@ export class MessagesService {
       events.push(...sla.events);
     }
 
-    const { row, after } = await this.db.$transaction(async (tx) => {
+    const write = async (tx: Prisma.TransactionClient) => {
       const created = await tx.message.create({
         data: {
+          id: input.id,
           ticketId: ticket.id,
           ...authorColumns(actor),
           body: input.body,
@@ -203,7 +208,17 @@ export class MessagesService {
         include: messageInclude,
       });
       return { row: full, after: updated };
-    });
+    };
+    let written: Awaited<ReturnType<typeof write>>;
+    try {
+      written = await this.db.$transaction(write);
+    } catch (error) {
+      // The same message arrived twice at once and the other request won.
+      const winner = isUniqueViolation(error) && (await this.findSent(actor, ticket.id, input.id));
+      if (winner) return winner;
+      throw error;
+    }
+    const { row, after } = written;
 
     const message = toMessageDto(row);
     const ref = toTicketRef(after);
@@ -324,6 +339,21 @@ export class MessagesService {
       };
     };
     return { staff: pick('staff'), customer: pick('customer') };
+  }
+
+  /** The message already saved with an id chosen by the client, if any. */
+  private async findSent(
+    actor: Actor,
+    ticketId: string,
+    id: string | undefined,
+  ): Promise<Message | null> {
+    if (!id) return null;
+    const row = await this.db.message.findUnique({ where: { id }, include: messageInclude });
+    if (!row) return null;
+    if (row.ticketId !== ticketId || !isAuthor(actor, row)) {
+      throw new ConflictError('ID_IN_USE', 'No pudimos enviar el mensaje. Escribilo de nuevo.');
+    }
+    return toMessageDto(row);
   }
 
   private async load(id: string): Promise<Message> {

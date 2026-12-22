@@ -10,7 +10,7 @@ import { toast } from 'sonner';
 import type { z } from 'zod';
 import { FormError } from '@/components/auth/form-error';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { NoResults, QueryError } from '@/components/query-state';
+import { NoResults, NotSaved, QueryError } from '@/components/query-state';
 import { RowsSkeleton } from '@/components/skeletons';
 import { SearchInput } from '@/components/search-input';
 import { Button } from '@/components/ui/button';
@@ -77,7 +77,9 @@ export function CompaniesTab() {
         </Button>
       </div>
       <section className="overflow-hidden rounded-lg bg-surface shadow-ring">
-        {query.isPending ? (
+        {query.isPending && query.isPaused ? (
+          <NotSaved />
+        ) : query.isPending ? (
           <RowsSkeleton />
         ) : query.isError ? (
           <QueryError error={query.error} onRetry={() => void query.refetch()} />

@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
-import { NoResults, QueryError } from '@/components/query-state';
+import { NoResults, NotSaved, QueryError } from '@/components/query-state';
 import { OptionsSkeleton, TeamsSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { apiFetch } from '@/lib/api-client';
@@ -96,7 +96,9 @@ export function TeamsScreen() {
       />
       <div className="grid gap-4 md:grid-cols-[260px_minmax(0,1fr)]">
         <nav aria-label="Departamentos" className="h-fit rounded-lg bg-surface p-1.5 shadow-ring">
-          {departments.isPending ? (
+          {departments.isPending && departments.isPaused ? (
+            <NotSaved />
+          ) : departments.isPending ? (
             <OptionsSkeleton />
           ) : departments.data.length === 0 ? (
             <p className="px-3 py-4 text-[13px] text-ink-3">Todavía no hay departamentos.</p>
@@ -162,7 +164,9 @@ export function TeamsScreen() {
             </div>
           ) : null}
 
-          {teams.isPending || departments.isPending ? (
+          {teams.isPending || (departments.isPending && departments.isPaused) ? (
+            <NotSaved />
+          ) : departments.isPending ? (
             <TeamsSkeleton />
           ) : !selected || departmentTeams.length === 0 ? (
             <div className="rounded-lg bg-surface shadow-ring">

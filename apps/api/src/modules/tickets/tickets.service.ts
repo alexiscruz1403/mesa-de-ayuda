@@ -168,10 +168,12 @@ export class TicketsService {
     input: CreateTicketInput,
     options: CustomerTicketOptions = {},
   ): Promise<TicketDetail> {
+    const created = await this.findCreated(actor, input.id);
+    if (created) return created;
     const category = await this.resolveCategory(input.categoryId, true);
     return this.insert(actor, {
       data: {
-        id: options.id,
+        id: options.id ?? input.id,
         subject: input.subject,
         description: input.description,
         channel: options.channel ?? 'portal',
@@ -186,6 +188,8 @@ export class TicketsService {
 
   /** Staff on behalf of a customer (RF-09). */
   async createAsStaff(actor: Actor, input: CreateStaffTicketInput): Promise<TicketDetail> {
+    const created = await this.findCreated(actor, input.id);
+    if (created) return created;
     if (!(await this.repo.findCustomer(input.customerId))) {
       throw invalidField('customerId', 'Elegí un cliente de la lista');
     }
@@ -214,6 +218,7 @@ export class TicketsService {
 
     return this.insert(actor, {
       data: {
+        id: input.id,
         subject: input.subject,
         description: input.description,
         channel: input.channel,
@@ -558,7 +563,7 @@ export class TicketsService {
   ): Promise<TicketDetail> {
     const createdAt = new Date();
     const sla = await this.sla.forCreate(input.data.priority ?? 'medium', createdAt);
-    let ticket = await this.db.$transaction(async (tx) => {
+    const write = async (tx: Prisma.TransactionClient) => {
       const created = await tx.ticket.create({
         data: {
           ...input.data,
@@ -575,7 +580,16 @@ export class TicketsService {
       ]);
       await input.onCreate?.(tx, created.id);
       return this.repo.findById(tx, created.id);
-    });
+    };
+    let ticket: DetailRow;
+    try {
+      ticket = await this.db.$transaction(write);
+    } catch (error) {
+      // The same ticket arrived twice at once and the other request won.
+      const winner = isUniqueViolation(error) && (await this.findCreated(actor, input.data.id));
+      if (winner) return winner;
+      throw error;
+    }
     // The classification goes first: the rules can use the category and the priority it sets.
     await this.ai?.classifyTicket(ticket.id, { priority: actor.kind === 'customer' });
     // Rules and auto-assignment run before anyone hears about the ticket, so the answer, the
@@ -585,6 +599,32 @@ export class TicketsService {
       ticket = await this.repo.findById(this.db, ticket.id);
     }
     await this.bus.emit('ticket.created', { ticket: toTicketRef(ticket), actor });
+    return toDetailDto(ticket);
+  }
+
+  /**
+   * The ticket already created with an id chosen by the client, if any (a retry whose first answer
+   * was lost).
+   */
+  private async findCreated(actor: Actor, id: string | undefined): Promise<TicketDetail | null> {
+    if (!id) return null;
+    const row = await this.db.ticket.findUnique({
+      where: { id },
+      select: { number: true, customerId: true, createdByUserId: true },
+    });
+    if (!row) return null;
+    const mine =
+      actor.kind === 'customer'
+        ? row.customerId === actor.id && !row.createdByUserId
+        : row.createdByUserId === actor.id;
+    if (!mine) {
+      throw new ConflictError('ID_IN_USE', 'No pudimos crear el ticket. Cargalo de nuevo.');
+    }
+    const ticket = await this.repo.findByNumber(Number(row.number), await this.scope(actor));
+    if (!ticket) {
+      // It moved to a team the agent does not reach (RNF-03): created, but not theirs to see.
+      throw new ConflictError('TICKET_ALREADY_CREATED', 'El ticket ya se creó');
+    }
     return toDetailDto(ticket);
   }
 

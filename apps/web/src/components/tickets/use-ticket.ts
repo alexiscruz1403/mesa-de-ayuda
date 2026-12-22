@@ -1,25 +1,26 @@
 'use client';
 
 import type { TicketDetail, TimelineItem } from '@helpdesk/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { apiFetch } from '@/lib/api-client';
 import { errorMessage } from '@/lib/errors';
 import { queryKeys } from '@/lib/query-keys';
 
-export function useTicket(number: number) {
-  return useQuery({
+export const ticketQuery = (number: number) =>
+  queryOptions({
     queryKey: queryKeys.ticket(number),
     queryFn: () => apiFetch<TicketDetail>(`/tickets/${number}`),
   });
-}
 
-export function useTimeline(number: number) {
-  return useQuery({
+export const timelineQuery = (number: number) =>
+  queryOptions({
     queryKey: queryKeys.ticketTimeline(number),
     queryFn: () => apiFetch<TimelineItem[]>(`/tickets/${number}/timeline`),
   });
-}
+
+export const useTicket = (number: number) => useQuery(ticketQuery(number));
+export const useTimeline = (number: number) => useQuery(timelineQuery(number));
 
 /**
  * Every ticket change answers with the updated ticket: it replaces the cache, and the timeline

@@ -1,13 +1,14 @@
 'use client';
 
-import type { Page, TicketDetail, TicketStatus, TicketSummary } from '@helpdesk/shared';
+import type { TicketDetail, TicketStatus } from '@helpdesk/shared';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { ArrowLeft, Check, ChevronRight, MessagesSquare, Plus, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
+import { QueuedTickets } from '@/components/offline/queued';
 import { PageHeader } from '@/components/page-header';
-import { QueryError } from '@/components/query-state';
+import { NotSaved, QueryError } from '@/components/query-state';
 import { ListSkeleton, TicketSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/refresh-button';
@@ -15,21 +16,18 @@ import { SlidingThumb } from '@/components/ui/sliding-thumb';
 import { TabPanel } from '@/components/ui/tabs';
 import { TicketConversation } from '@/components/chat/ticket-conversation';
 import { useLiveTickets } from '@/hooks/use-live-tickets';
-import { ApiRequestError, apiFetch } from '@/lib/api-client';
+import { ApiRequestError } from '@/lib/api-client';
 import { formatDateTime, formatRelative } from '@/lib/labels';
-import { qs } from '@/lib/query-string';
+import { useOffline } from '@/lib/offline/connection';
 import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 import { CsatCard } from './csat-card';
 import { Highlighted, SearchSnippet } from './highlighted';
 import { MergedBanner } from './merged-banner';
 import { StatusBadge } from './indicators';
+import { type PortalFilter, doneStatuses, portalQuery } from './ticket-lists';
 import { TicketNotFound } from './ticket-not-found';
 import { ticketApi, useTicket, useTicketMutation } from './use-ticket';
-
-type Filter = 'active' | 'done';
-const doneStatuses: TicketStatus[] = ['resolved', 'closed'];
-const activeStatuses: TicketStatus[] = ['new', 'open', 'pending', 'on_hold'];
 
 function NewTicketButton() {
   return (
@@ -44,19 +42,9 @@ function NewTicketButton() {
 
 /** RF-16: the customer's own tickets, mobile first (cards instead of a table). */
 export function PortalTicketList() {
-  const [filter, setFilter] = useState<Filter>('active');
+  const [filter, setFilter] = useState<PortalFilter>('active');
   useLiveTickets();
-  const query = {
-    status: (filter === 'active' ? activeStatuses : doneStatuses).join(','),
-    sort: '-updatedAt',
-  };
-  const tickets = useInfiniteQuery({
-    queryKey: queryKeys.tickets({ portal: true, ...query }),
-    queryFn: ({ pageParam }) =>
-      apiFetch<Page<TicketSummary>>(`/tickets${qs({ ...query, limit: 20, cursor: pageParam })}`),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.nextCursor ?? undefined,
-  });
+  const tickets = useInfiniteQuery(portalQuery(filter));
   const rows = tickets.data?.pages.flatMap((p) => p.data) ?? [];
 
   return (
@@ -66,6 +54,7 @@ export function PortalTicketList() {
         refresh={[queryKeys.ticketsAll]}
         actions={<NewTicketButton />}
       />
+      <QueuedTickets />
       <div
         role="tablist"
         aria-label="Filtrar tickets"
@@ -96,7 +85,9 @@ export function PortalTicketList() {
         ))}
       </div>
       <TabPanel id="portal" value={filter} className="rounded-lg bg-surface shadow-ring">
-        {tickets.isPending ? (
+        {tickets.isPending && tickets.isPaused ? (
+          <NotSaved />
+        ) : tickets.isPending ? (
           <ListSkeleton />
         ) : tickets.isError ? (
           <QueryError error={tickets.error} onRetry={() => void tickets.refetch()} />
@@ -167,6 +158,7 @@ export function PortalTicketList() {
 /** The customer's view of one ticket: no internal data (team, assignee, tags, internal events). */
 export function PortalTicketDetail({ number }: { number: number }) {
   const ticket = useTicket(number);
+  if (ticket.isPending && ticket.isPaused) return <NotSaved />;
   if (ticket.isPending) {
     return <TicketSkeleton />;
   }
@@ -193,6 +185,7 @@ function PortalLoaded({ ticket }: { ticket: TicketDetail }) {
         : 'Reabriste el ticket. El equipo lo va a retomar.',
   );
   const active = !doneStatuses.includes(ticket.status);
+  const offline = useOffline();
 
   return (
     <div className="mx-auto flex max-w-[760px] flex-col gap-4">
@@ -239,6 +232,7 @@ function PortalLoaded({ ticket }: { ticket: TicketDetail }) {
               <p className="text-[13.5px] text-ink-2">¿Ya se solucionó? Avisanos y lo cerramos.</p>
               <Button
                 variant="secondary"
+                disabled={offline}
                 loading={status.isPending}
                 onClick={() => status.mutate('resolved')}
               >
@@ -253,6 +247,7 @@ function PortalLoaded({ ticket }: { ticket: TicketDetail }) {
               </p>
               <Button
                 variant="secondary"
+                disabled={offline}
                 loading={status.isPending}
                 onClick={() => status.mutate('open')}
               >

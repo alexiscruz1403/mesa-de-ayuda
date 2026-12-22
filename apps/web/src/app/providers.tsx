@@ -5,6 +5,7 @@ import { ThemeProvider } from 'next-themes';
 import { usePathname } from 'next/navigation';
 import { type ReactNode, useState } from 'react';
 import { Toaster } from 'sonner';
+import { OfflineProvider } from '@/components/offline/offline-provider';
 import { RealtimeProvider } from '@/components/realtime-provider';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { UnsavedDialog } from '@/components/unsaved-dialog';
@@ -23,6 +24,9 @@ export function Providers({ children }: { children: ReactNode }) {
               count < 1 &&
               !(error instanceof ApiRequestError && error.status >= 400 && error.status < 500),
           },
+          // Without a connection they fail right away. By default they would wait and run later,
+          // when the person no longer expects it; what can wait goes to the outbox.
+          mutations: { networkMode: 'always' },
         },
       }),
   );
@@ -41,10 +45,12 @@ export function Providers({ children }: { children: ReactNode }) {
           children
         ) : (
           <AuthProvider>
-            <RealtimeProvider>
-              <TooltipProvider>{children}</TooltipProvider>
-              <UnsavedDialog />
-            </RealtimeProvider>
+            <OfflineProvider>
+              <RealtimeProvider>
+                <TooltipProvider>{children}</TooltipProvider>
+                <UnsavedDialog />
+              </RealtimeProvider>
+            </OfflineProvider>
           </AuthProvider>
         )}
         <Toaster position="bottom-right" visibleToasts={3} closeButton />

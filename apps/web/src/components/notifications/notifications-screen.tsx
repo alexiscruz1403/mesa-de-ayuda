@@ -22,7 +22,7 @@ import { toast } from 'sonner';
 import { Segmented } from '@/components/auth/segmented';
 import { EmptyState } from '@/components/empty-state';
 import { PageHeader } from '@/components/page-header';
-import { QueryError } from '@/components/query-state';
+import { NotSaved, QueryError } from '@/components/query-state';
 import { ListSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { TableFooter } from '@/components/ui/table';
@@ -117,7 +117,9 @@ export function NotificationsScreen() {
         />
       </div>
       <section className="rounded-lg bg-surface shadow-ring">
-        {query.isPending ? (
+        {query.isPending && query.isPaused ? (
+          <NotSaved />
+        ) : query.isPending ? (
           <ListSkeleton icon />
         ) : query.isError ? (
           <QueryError error={query.error} onRetry={() => void query.refetch()} />

@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
-import { NoResults, QueryError } from '@/components/query-state';
+import { NoResults, NotSaved, QueryError } from '@/components/query-state';
 import { RowsSkeleton } from '@/components/skeletons';
 import { FilterSelect, SearchInput } from '@/components/search-input';
 import { initials } from '@/components/shell/account-menu';
@@ -118,7 +118,9 @@ export function UsersScreen() {
       </div>
 
       <section className="overflow-hidden rounded-lg bg-surface shadow-ring">
-        {query.isPending ? (
+        {query.isPending && query.isPaused ? (
+          <NotSaved />
+        ) : query.isPending ? (
           <RowsSkeleton />
         ) : query.isError ? (
           <QueryError error={query.error} onRetry={() => void query.refetch()} />

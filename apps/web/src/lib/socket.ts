@@ -43,9 +43,13 @@ export function getSocket(): AppSocket {
   socket.on('connect_error', (error) => {
     const code = (error as Error & { data?: { code?: string } }).data?.code ?? error.message;
     if (code !== 'TOKEN_EXPIRED' && code !== 'UNAUTHORIZED') return;
-    void refreshSession().then((session) => {
-      if (session && socket && !socket.connected) socket.connect();
-    });
+    refreshSession().then(
+      (session) => {
+        if (session && socket && !socket.connected) socket.connect();
+      },
+      // No connection: it connects when the session comes back.
+      () => undefined,
+    );
   });
   return socket;
 }

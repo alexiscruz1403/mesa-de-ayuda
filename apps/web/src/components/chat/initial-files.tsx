@@ -7,6 +7,7 @@ import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { apiFetch } from '@/lib/api-client';
+import { useOffline } from '@/lib/offline/connection';
 import { fileProblem, uploadFile, useSettings } from './uploads';
 
 /** Files picked in the new-ticket form; they upload once the ticket exists. */
@@ -72,6 +73,7 @@ export function useInitialFiles() {
 /** Picker and list for the new-ticket form (hidden when attachments are off). */
 export function InitialFilesField({ state }: { state: ReturnType<typeof useInitialFiles> }) {
   const input = useRef<HTMLInputElement>(null);
+  const offline = useOffline();
   if (!state.enabled) return null;
   return (
     <div className="flex flex-col gap-1.5">
@@ -106,14 +108,16 @@ export function InitialFilesField({ state }: { state: ReturnType<typeof useIniti
           type="button"
           variant="secondary"
           size="sm"
-          disabled={state.files.length >= ATTACHMENTS_PER_MESSAGE}
+          disabled={offline || state.files.length >= ATTACHMENTS_PER_MESSAGE}
           onClick={() => input.current?.click()}
         >
           <Paperclip aria-hidden />
           Adjuntar archivos
         </Button>
         <span className="text-[12.5px] text-ink-3">
-          Hasta {ATTACHMENTS_PER_MESSAGE} archivos de 10 MB: imágenes, PDF, txt o zip.
+          {offline
+            ? 'Sin conexión no se pueden adjuntar archivos.'
+            : `Hasta ${ATTACHMENTS_PER_MESSAGE} archivos de 10 MB: imágenes, PDF, txt o zip.`}
         </span>
       </div>
       <input

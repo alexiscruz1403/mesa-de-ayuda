@@ -3,6 +3,7 @@
 import type { Role } from '@helpdesk/shared';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useEffect } from 'react';
+import { useOfflineReady } from '@/lib/offline/ready';
 import { canVisit, homeFor } from './routes';
 import { useSession } from './auth-provider';
 
@@ -18,6 +19,7 @@ export function RequireSession({
   fallback: ReactNode;
 }) {
   const { status, user } = useSession();
+  const ready = useOfflineReady();
   const pathname = usePathname();
   const router = useRouter();
   const role: Role | undefined = user?.role;
@@ -33,6 +35,6 @@ export function RequireSession({
     }
   }, [status, role, allowed, pathname, router]);
 
-  if (status !== 'authenticated' || !allowed) return fallback;
+  if (status !== 'authenticated' || !allowed || !ready) return fallback;
   return children;
 }

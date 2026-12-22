@@ -6,7 +6,7 @@ import { Segmented } from '@/components/auth/segmented';
 import { PageHeader } from '@/components/page-header';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 import { queryKeys } from '@/lib/query-keys';
-import { QueryError } from '@/components/query-state';
+import { NotSaved, QueryError } from '@/components/query-state';
 import { FilterSelect } from '@/components/search-input';
 import { useTeams } from '@/components/tickets/use-catalog';
 import { useSession } from '@/lib/auth/auth-provider';
@@ -93,6 +93,18 @@ export function DashboardScreen() {
   const series = useTicketsOverTime(query, global);
   const agents = useAgentsReport(query, global);
   const sla = useSlaReport(query, global);
+
+  // Reports are never kept on the device: without a connection there is nothing to show.
+  if (overview.isPending && overview.isPaused) {
+    return (
+      <div className="flex flex-col gap-4">
+        <PageHeader title="Dashboard" />
+        <section className="rounded-lg bg-surface shadow-ring">
+          <NotSaved />
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-4">

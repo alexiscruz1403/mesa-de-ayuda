@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
-import { NoResults, QueryError } from '@/components/query-state';
+import { NoResults, NotSaved, QueryError } from '@/components/query-state';
 import { RowsSkeleton } from '@/components/skeletons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -65,7 +65,9 @@ export function CannedScreen() {
           </Button>
         }
       />
-      {responses.isPending ? (
+      {responses.isPending && responses.isPaused ? (
+        <NotSaved />
+      ) : responses.isPending ? (
         <section className="rounded-lg bg-surface shadow-ring">
           <RowsSkeleton rows={5} />
         </section>

@@ -17,6 +17,7 @@ import { Textarea } from '@/components/ui/field';
 import { apiFetch } from '@/lib/api-client';
 import { errorMessage } from '@/lib/errors';
 import { formatDay, formatTime } from '@/lib/labels';
+import { useOffline } from '@/lib/offline/connection';
 import { useNow } from '@/lib/use-now';
 import { useUnsavedGuard } from '@/lib/unsaved';
 import { cn } from '@/lib/utils';
@@ -50,6 +51,7 @@ export function Conversation({
   // Messages present on the first render do not animate; the ones that arrive later do.
   const [initial] = useState(() => new Set(items.map((i) => i.id)));
   const now = useNow(30_000);
+  const offline = useOffline();
 
   const lastOwn = items.findLast(
     (i): i is Extract<TimelineItem, { kind: 'message' }> =>
@@ -84,6 +86,7 @@ export function Conversation({
                 mine={!!selfId && item.author.id === selfId}
                 animate={!initial.has(item.id)}
                 editable={
+                  !offline &&
                   !!selfId &&
                   item.author.id === selfId &&
                   now - new Date(item.createdAt).getTime() < MESSAGE_EDIT_WINDOW_MS
