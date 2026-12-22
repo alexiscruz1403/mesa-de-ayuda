@@ -19,6 +19,7 @@ import { apiFetch } from '@/lib/api-client';
 import { useSession } from '@/lib/auth/auth-provider';
 import { roleLabels } from '@/lib/labels';
 import { queryKeys } from '@/lib/query-keys';
+import { requestLeave } from '@/lib/unsaved';
 import { cn } from '@/lib/utils';
 
 export const presenceLabels: Record<PresenceStatus, string> = {
@@ -112,7 +113,7 @@ export function AccountMenu() {
           </>
         ) : null}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => void signOut()}>
+        <DropdownMenuItem onSelect={() => requestLeave(() => void signOut())}>
           <LogOut />
           Cerrar sesión
         </DropdownMenuItem>

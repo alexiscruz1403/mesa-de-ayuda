@@ -21,6 +21,7 @@ import { apiFetch } from '@/lib/api-client';
 import { applyApiError } from '@/lib/form-errors';
 import { priorityLabels } from '@/lib/labels';
 import { queryKeys } from '@/lib/query-keys';
+import { useFormGuard } from '@/lib/unsaved';
 import { DurationInput } from './duration-input';
 
 type In = z.input<typeof createSlaPolicySchema>;
@@ -79,10 +80,16 @@ export function PolicyDialog({
       ]),
   });
 
+  const leave = useFormGuard(form, {
+    active: open,
+    save: (values) => save.mutateAsync(values),
+    onDiscard: () => onOpenChange(false),
+  });
+
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => (next ? onOpenChange(true) : leave(() => onOpenChange(false)))}
       title={policy ? 'Editar política de SLA' : 'Nueva política de SLA'}
       description="Los cambios aplican a los tickets nuevos. Los abiertos conservan su vencimiento."
       footer={

@@ -19,6 +19,7 @@ import { Tooltip } from '@/components/ui/tooltip';
 import { apiFetch } from '@/lib/api-client';
 import { errorMessage } from '@/lib/errors';
 import { queryKeys } from '@/lib/query-keys';
+import { useUnsavedGuard } from '@/lib/unsaved';
 import { cn } from '@/lib/utils';
 import { PendingUploads } from './attachments';
 import { CannedPicker } from './canned-picker';
@@ -81,6 +82,15 @@ export function MessageComposer({
       textarea.current?.focus();
     },
     onError: (error) => toast.error(errorMessage(error)),
+  });
+
+  // Saving would mean sending the message: the warning only offers to stay or to drop the draft.
+  useUnsavedGuard({
+    dirty: body.trim() !== '' || uploads.items.length > 0,
+    onDiscard: () => {
+      setBody('');
+      uploads.reset();
+    },
   });
 
   const suggest = useMutation({

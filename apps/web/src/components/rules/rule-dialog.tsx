@@ -24,6 +24,7 @@ import { ApiRequestError, apiFetch } from '@/lib/api-client';
 import { errorMessage } from '@/lib/errors';
 import { ruleActionLabels, ruleFieldLabels, ruleOpLabels } from '@/lib/labels';
 import { queryKeys } from '@/lib/query-keys';
+import { useUnsavedGuard } from '@/lib/unsaved';
 import { cn } from '@/lib/utils';
 import { type Option, useRuleOptions } from './use-rule-options';
 
@@ -56,6 +57,10 @@ export function RuleDialog({
   const [isActive, setIsActive] = useState(true);
   const [errors, setErrors] = useState<Errors>({});
 
+  // What the form had when it opened, to know whether there is something to lose.
+  const [baseline, setBaseline] = useState('');
+  const snapshot = JSON.stringify([name, matchMode, conditions, actions, stopProcessing, isActive]);
+
   // Fill the form each time it opens (adjusting state while rendering, not in an effect).
   const [openedFor, setOpenedFor] = useState<{ open: boolean; rule: AssignmentRule | null }>({
     open: false,
@@ -63,12 +68,21 @@ export function RuleDialog({
   });
   if (open && (!openedFor.open || openedFor.rule !== rule)) {
     setOpenedFor({ open, rule });
-    setName(rule?.name ?? '');
-    setMatchMode(rule?.matchMode ?? 'all');
-    setConditions(rule ? rule.conditions.map((c) => ({ ...c })) : [emptyCondition()]);
-    setActions(rule ? rule.actions.map((a) => ({ ...a })) : [emptyAction()]);
-    setStopProcessing(rule?.stopProcessing ?? true);
-    setIsActive(rule?.isActive ?? true);
+    const first = {
+      name: rule?.name ?? '',
+      matchMode: rule?.matchMode ?? 'all',
+      conditions: rule ? rule.conditions.map((c) => ({ ...c })) : [emptyCondition()],
+      actions: rule ? rule.actions.map((a) => ({ ...a })) : [emptyAction()],
+      stopProcessing: rule?.stopProcessing ?? true,
+      isActive: rule?.isActive ?? true,
+    };
+    setName(first.name);
+    setMatchMode(first.matchMode);
+    setConditions(first.conditions);
+    setActions(first.actions);
+    setStopProcessing(first.stopProcessing);
+    setIsActive(first.isActive);
+    setBaseline(JSON.stringify(Object.values(first)));
     setErrors({});
   } else if (!open && openedFor.open) {
     setOpenedFor({ open, rule });
@@ -94,7 +108,8 @@ export function RuleDialog({
     },
   });
 
-  const submit = () => {
+  /** The values to send, or null after showing what is wrong. */
+  const validate = () => {
     const parsed = createAssignmentRuleSchema.safeParse({
       name,
       matchMode,
@@ -110,11 +125,27 @@ export function RuleDialog({
         next[path] ??= issue.message;
       }
       setErrors(next);
-      return;
+      return null;
     }
     setErrors({});
-    save.mutate(parsed.data);
+    return parsed.data;
   };
+  const submit = () => {
+    const values = validate();
+    if (values) save.mutate(values);
+  };
+  const leave = useUnsavedGuard({
+    dirty: open && snapshot !== baseline,
+    onSave: async () => {
+      const values = validate();
+      if (!values) return false;
+      return save.mutateAsync(values).then(
+        () => true,
+        () => false,
+      );
+    },
+    onDiscard: () => onOpenChange(false),
+  });
 
   /** Editing a row drops its errors and the ones of its list. */
   const clearErrors = (list: 'conditions' | 'actions', i: number) =>
@@ -142,7 +173,7 @@ export function RuleDialog({
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => (next ? onOpenChange(true) : leave(() => onOpenChange(false)))}
       size="lg"
       title={rule ? 'Editar regla' : 'Nueva regla'}
       description="Se evalúa al crear cada ticket, en el orden de la lista."

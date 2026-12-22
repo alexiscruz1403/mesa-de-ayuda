@@ -9,6 +9,7 @@ import { describeNotification } from '@/components/notifications/use-notificatio
 import { useSocketEvent } from '@/hooks/use-socket';
 import { queryKeys } from '@/lib/query-keys';
 import { startSocket } from '@/lib/socket';
+import { requestLeave } from '@/lib/unsaved';
 
 /** Opens the socket with the session and keeps app-wide caches in sync (tickets opened anywhere). */
 export function RealtimeProvider({ children }: { children: ReactNode }) {
@@ -29,7 +30,10 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     toast(title, {
       description: detail ?? undefined,
       action: ticket
-        ? { label: 'Ver', onClick: () => router.push(`/app/tickets/${ticket.number}`) }
+        ? {
+            label: 'Ver',
+            onClick: () => requestLeave(() => router.push(`/app/tickets/${ticket.number}`)),
+          }
         : undefined,
     });
   });

@@ -27,6 +27,7 @@ import { useSession } from '@/lib/auth/auth-provider';
 import { applyApiError } from '@/lib/form-errors';
 import { priorityLabels } from '@/lib/labels';
 import { queryKeys } from '@/lib/query-keys';
+import { useFormGuard } from '@/lib/unsaved';
 import { CustomerPicker } from './customer-picker';
 import { useCategories, useTeams } from './use-catalog';
 
@@ -43,14 +44,12 @@ const staffFields = [
   'channel',
 ] as const;
 
-function useCreated(base: '/app' | '/portal') {
-  const router = useRouter();
+function useCreated() {
   const queryClient = useQueryClient();
   return (ticket: TicketDetail) => {
     toast.success(`Creaste el ticket #${ticket.number}`);
     queryClient.setQueryData(queryKeys.ticket(ticket.number), ticket);
     void queryClient.invalidateQueries({ queryKey: queryKeys.ticketsAll });
-    router.push(`${base}/tickets/${ticket.number}`);
   };
 }
 
@@ -59,6 +58,7 @@ export function StaffNewTicketForm() {
   const { user } = useSession();
   const params = useSearchParams();
   const presetCustomerId = params.get('customerId');
+  const router = useRouter();
   const categories = useCategories();
   const teams = useTeams();
   const isAgent = user?.role === 'agent';
@@ -94,7 +94,7 @@ export function StaffNewTicketForm() {
   const members = teams.data?.find((t) => t.id === teamId)?.members.filter((m) => m.isActive) ?? [];
   const assigneeOptions = isAgent ? members.filter((m) => m.userId === user?.id) : members;
 
-  const onCreated = useCreated('/app');
+  const onCreated = useCreated();
   const files = useInitialFiles();
   const create = useMutation({
     mutationFn: async (values: StaffOut) => {
@@ -104,6 +104,12 @@ export function StaffNewTicketForm() {
     },
     onSuccess: onCreated,
     onError: (error) => applyApiError(error, form.setError, staffFields),
+  });
+
+  useFormGuard(form, {
+    alsoDirty: files.files.length > 0,
+    save: (values) => create.mutateAsync(values),
+    saveLabel: 'Crear ticket',
   });
 
   return (
@@ -122,7 +128,11 @@ export function StaffNewTicketForm() {
       <form
         noValidate
         className="flex flex-col gap-4 rounded-lg bg-surface p-5 shadow-ring"
-        onSubmit={form.handleSubmit((values) => create.mutate(values))}
+        onSubmit={form.handleSubmit((values) =>
+          create.mutate(values, {
+            onSuccess: (ticket) => router.push(`/app/tickets/${ticket.number}`),
+          }),
+        )}
       >
         <Field label="Cliente" error={errors.customerId?.message}>
           {(props) => (
@@ -133,7 +143,10 @@ export function StaffNewTicketForm() {
               value={chosen}
               onChange={(next) => {
                 setCustomer(next);
-                form.setValue('customerId', next?.id ?? '', { shouldValidate: !!next });
+                form.setValue('customerId', next?.id ?? '', {
+                  shouldDirty: true,
+                  shouldValidate: !!next,
+                });
                 if (!next && presetCustomerId) {
                   // Leaving the preset customer: forget it.
                   window.history.replaceState(null, '', '/app/tickets/new');
@@ -238,7 +251,9 @@ export function StaffNewTicketForm() {
         <FormError message={errors.root?.server?.message} />
         <div className="flex justify-end gap-2">
           <Button asChild variant="ghost">
-            <Link href="/app/inbox">Cancelar</Link>
+            <Link href="/app/inbox" data-unsaved="skip">
+              Cancelar
+            </Link>
           </Button>
           <Button type="submit" loading={create.isPending}>
             {create.isPending ? 'Creando…' : 'Crear ticket'}
@@ -254,13 +269,14 @@ type CustomerOut = z.output<typeof createTicketSchema>;
 
 /** RF-08: the customer writes to support from the portal (usable at 375 px). */
 export function PortalNewTicketForm() {
+  const router = useRouter();
   const categories = useCategories();
   const form = useForm<CustomerIn, unknown, CustomerOut>({
     resolver: zodResolver(createTicketSchema),
     defaultValues: { subject: '', description: '', categoryId: '' },
   });
   const { errors } = form.formState;
-  const onCreated = useCreated('/portal');
+  const onCreated = useCreated();
   const files = useInitialFiles();
   const create = useMutation({
     mutationFn: async (values: CustomerOut) => {
@@ -273,6 +289,12 @@ export function PortalNewTicketForm() {
       applyApiError(error, form.setError, ['subject', 'description', 'categoryId']),
   });
 
+  useFormGuard(form, {
+    alsoDirty: files.files.length > 0,
+    save: (values) => create.mutateAsync(values),
+    saveLabel: 'Enviar ticket',
+  });
+
   return (
     <div className="mx-auto max-w-[640px]">
       <PageHeader title="Nuevo ticket" />
@@ -282,7 +304,11 @@ export function PortalNewTicketForm() {
       <form
         noValidate
         className="flex flex-col gap-4 rounded-lg bg-surface p-5 shadow-ring"
-        onSubmit={form.handleSubmit((values) => create.mutate(values))}
+        onSubmit={form.handleSubmit((values) =>
+          create.mutate(values, {
+            onSuccess: (ticket) => router.push(`/portal/tickets/${ticket.number}`),
+          }),
+        )}
       >
         <Field
           label="Asunto"
@@ -316,7 +342,9 @@ export function PortalNewTicketForm() {
         <FormError message={errors.root?.server?.message} />
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button asChild variant="ghost">
-            <Link href="/portal/tickets">Cancelar</Link>
+            <Link href="/portal/tickets" data-unsaved="skip">
+              Cancelar
+            </Link>
           </Button>
           <Button type="submit" loading={create.isPending}>
             {create.isPending ? 'Enviando…' : 'Enviar ticket'}
