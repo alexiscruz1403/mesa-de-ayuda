@@ -48,8 +48,11 @@ test('warns about unsaved settings on a link, back and F5', async ({ page }) => 
   await nav.getByRole('link', { name: 'Configuración' }).click();
   await expect(company).toHaveValue(`${original} Y`);
   await company.fill(original);
-  await page.getByRole('button', { name: /^Guardar/ }).click();
-  await expect(page.getByText('Guardamos la configuración').last()).toBeVisible();
+  // Not the toast: the one of the previous save may still be on screen.
+  const saved = page.waitForResponse((response) => response.request().method() === 'PATCH');
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await saved;
+  await expect(page.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled();
   await nav.getByRole('link', { name: 'Bandeja', exact: true }).click();
   await expect(page).toHaveURL(/\/app\/inbox/);
 });

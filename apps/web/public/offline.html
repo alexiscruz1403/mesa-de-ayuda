@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="es-AR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sin conexión · HelpDesk</title>
+    <!-- Self-contained: with no network nothing else loads. Colors from docs/DESIGN.md §2. -->
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #fafafa;
+        --surface: #ffffff;
+        --ink: #111113;
+        --ink-2: #5e5e66;
+        --ring: rgb(0 0 0 / 0.1);
+      }
+      [data-theme='dark'] {
+        color-scheme: dark;
+        --bg: #0a0a0b;
+        --surface: #141416;
+        --ink: #ededef;
+        --ink-2: #a1a1aa;
+        --ring: rgb(255 255 255 / 0.12);
+      }
+      body {
+        display: grid;
+        place-items: center;
+        min-height: 100dvh;
+        margin: 0;
+        padding: 20px;
+        box-sizing: border-box;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          14px/1.5 ui-sans-serif,
+          system-ui,
+          sans-serif;
+        text-align: center;
+      }
+      .icon {
+        display: inline-grid;
+        place-items: center;
+        width: 56px;
+        height: 56px;
+        border-radius: 14px;
+        background: var(--surface);
+        color: var(--ink-2);
+        box-shadow: 0 0 0 1px var(--ring);
+      }
+      h1 {
+        margin: 16px 0 4px;
+        font-size: 17px;
+        font-weight: 600;
+      }
+      p {
+        max-width: 340px;
+        margin: 0 auto 16px;
+        color: var(--ink-2);
+      }
+      button {
+        height: 40px;
+        padding: 0 16px;
+        border: 0;
+        border-radius: 9px;
+        background: var(--surface);
+        color: var(--ink);
+        box-shadow: 0 0 0 1px var(--ring);
+        font: inherit;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      button:focus-visible {
+        outline: 2px solid var(--ink-2);
+        outline-offset: 2px;
+      }
+    </style>
+    <script>
+      let theme = null;
+      try {
+        theme = localStorage.getItem('helpdesk:theme');
+      } catch {}
+      const dark =
+        theme === 'dark' ||
+        (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+
+      // The browser says `online` a bit before the network answers, and only once: ask the site first
+      // and keep asking. It also covers a server that was down.
+      async function reloadIfBack() {
+        try {
+          const response = await fetch('/offline.html', { method: 'HEAD', cache: 'no-store' });
+          if (response.ok) location.reload();
+        } catch {}
+      }
+      addEventListener('online', reloadIfBack);
+      setInterval(reloadIfBack, 3000);
+    </script>
+  </head>
+  <body>
+    <main>
+      <span class="icon" aria-hidden="true">
+        <svg
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.75"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path
+            d="M12 20h.01M8.5 16.429a5 5 0 0 1 7 0M5 12.859a10 10 0 0 1 5.17-2.69M19 12.859a10 10 0 0 0-2.007-1.523M2 8.82a15 15 0 0 1 4.177-2.643M22 8.82a15 15 0 0 0-11.288-3.764M2 2l20 20"
+          />
+        </svg>
+      </span>
+      <h1>Sin conexión</h1>
+      <p>Revisá tu conexión a internet. La página vuelve a cargar sola cuando se recupere.</p>
+      <button type="button" onclick="location.reload()">Reintentar</button>
+    </main>
+  </body>
+</html>

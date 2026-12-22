@@ -208,6 +208,7 @@ Plataforma de soporte tipo "helpdesk" (inspirada en Zendesk/Freshdesk, a escala 
 | RNF-21 | Privacidad | A la IA no se le envían nombre, email ni empresa del cliente, ni notas internas; los emails y números largos del texto se enmascaran. |
 | RNF-22 | Rendimiento | Caché de lectura en un Redis propio de la VPS para lo que se pide seguido y cambia poco (sección 5.3.1). Es opcional: sin Redis o con Redis caído, la app sigue leyendo de PostgreSQL. |
 | RNF-23 | Usabilidad | Ningún formulario con cambios sin guardar se pierde sin aviso, y toda pantalla con datos que cambian tiene un botón para actualizarlos (DESIGN §8). |
+| RNF-24 | Usabilidad | La web se instala como app (PWA), una por rol: administración, supervisor, agente y cliente. Un banner lo ofrece con la sesión iniciada. Sin conexión muestra un aviso y no guarda datos en el dispositivo. |
 
 ---
 
@@ -1027,6 +1028,8 @@ apps/web/src/
 - Componentes de cliente para todo lo interactivo (bandeja, chat); Server Components solo para páginas estáticas o el layout.
 - Formularios con React Hook Form + los mismos esquemas Zod de `packages/shared`.
 - **Cambios sin guardar** (`lib/unsaved.ts`): cada formulario se registra con `useFormGuard` / `useUnsavedGuard`; un único diálogo frena enlaces, atrás/adelante, F5 y cierre de diálogos. Las navegaciones por código pasan por `requestLeave`.
+- **App instalable** (`lib/pwa/`, `components/pwa/`): con la sesión iniciada, la consola y el portal enlazan `/manifests/{rol}`, cada uno con su `id`, nombre, inicio y accesos directos. El nombre solo identifica la app: el acceso lo decide la sesión, que es una por navegador. El banner aparece cuando el navegador permite instalar (o con los pasos a mano en iPhone y iPad); al cerrarlo se oculta 30 días por rol y queda «Instalar la app» en el menú de la cuenta.
+- **Sin conexión** (`public/sw.js`): el service worker solo guarda `offline.html` y la muestra si una página no carga. No guarda respuestas de la API.
 - Bandeja con tabla virtualizada si hay muchos tickets (TanStack Table).
 
 ---
@@ -1380,7 +1383,7 @@ Estimaciones para una persona trabajando a tiempo parcial. **MVP = Etapas 0 a 5.
 | Agente | `agente@demo.helpdesk` | `Demo1234!` |
 | Cliente | `cliente@demo.helpdesk` | `Demo1234!` |
 
-Agregar en el login botones "Entrar como …" para que un reclutador pruebe cada rol con un clic. Un job nocturno (o un botón de admin) puede restaurar el seed para que el demo no quede desordenado.
+Agregar en el login botones "Entrar como …" para que un reclutador pruebe cada rol con un clic: inician la sesión directamente, sin completar el formulario. Un job nocturno (o un botón de admin) puede restaurar el seed para que el demo no quede desordenado.
 
 ---
 

@@ -70,6 +70,8 @@ and answer from the console as the supervisor.
 - **CSV export** of the period's tickets from the dashboard, and **holidays** in the business hours.
 - **No lost work**: leaving a form with unsaved changes asks first, with the option to save; every
   screen has a refresh button and loads with skeletons shaped like its content.
+- **Installable (PWA)**: each role installs its own app from a banner or the account menu; without a
+  connection it shows an offline page and keeps no ticket data on the device.
 - **Roles**: admin, supervisor, agent and customer, checked by the API on every endpoint.
 
 ## Architecture

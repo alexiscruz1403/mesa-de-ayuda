@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { type ReactNode } from 'react';
 import { Logo } from '@/components/logo';
+import { Pwa } from '@/components/pwa/pwa';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { RequireSession } from '@/lib/auth/require-session';
 import { cn } from '@/lib/utils';
@@ -61,6 +62,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <main id="contenido" className="mx-auto max-w-[1040px] p-[var(--pad)]">
+        <Pwa />
         <RequireSession fallback={<ShellSkeleton pathname={pathname} />}>
           {/* A new key per page: each one enters with its own fade (DESIGN §9). */}
           <div key={pathname} className="page-in">
