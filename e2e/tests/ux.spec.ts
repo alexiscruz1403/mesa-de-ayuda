@@ -32,7 +32,10 @@ test('warns about unsaved settings on a link, back and F5', async ({ page }) => 
 
   // F5: "Salir sin guardar" reloads with the saved value.
   await page.keyboard.press('F5');
+  // The form goes back to the saved value before the reload ends: wait for the new page.
+  const reloaded = page.waitForEvent('load');
   await warning.getByRole('button', { name: 'Salir sin guardar' }).click();
+  await reloaded;
   await expect(company).toHaveValue(original);
 
   // Back: "Guardar" saves and goes on.
