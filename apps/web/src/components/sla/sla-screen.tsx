@@ -12,7 +12,8 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
-import { NoResults, QueryError, RowsSkeleton } from '@/components/query-state';
+import { NoResults, QueryError } from '@/components/query-state';
+import { RowsSkeleton } from '@/components/skeletons';
 import { PriorityIndicator } from '@/components/tickets/indicators';
 import { Button } from '@/components/ui/button';
 import { CardList, ListCard } from '@/components/ui/card-list';
@@ -90,6 +91,7 @@ export function SlaScreen() {
     <>
       <PageHeader
         title="SLA y horario"
+        refresh={[queryKeys.slaPolicies, queryKeys.businessHours]}
         actions={
           <Button onClick={() => setPolicyDialog({ policy: null })}>
             <Plus aria-hidden />

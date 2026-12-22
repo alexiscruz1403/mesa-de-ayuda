@@ -1,5 +1,6 @@
 'use client';
 
+import { SlidingThumb } from '@/components/ui/sliding-thumb';
 import { cn } from '@/lib/utils';
 
 interface SegmentedProps<T extends string> {
@@ -20,8 +21,12 @@ export function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className="grid grid-flow-col auto-cols-fr gap-1 rounded-[10px] bg-surface-3 p-1"
+      className="relative grid grid-flow-col auto-cols-fr gap-1 rounded-[10px] bg-surface-3 p-1"
     >
+      <SlidingThumb
+        index={options.findIndex((option) => option.value === value)}
+        count={options.length}
+      />
       {options.map((option) => {
         const active = option.value === value;
         return (
@@ -32,8 +37,8 @@ export function Segmented<T extends string>({
             aria-checked={active}
             onClick={() => onChange(option.value)}
             className={cn(
-              'h-[30px] rounded-[7px] text-[13px] font-medium transition-[background-color,box-shadow,color] duration-150 ease-out',
-              active ? 'bg-surface text-ink shadow-ring' : 'text-ink-2 hover:text-ink',
+              'relative h-[30px] cursor-pointer rounded-[7px] text-[13px] font-medium transition-colors duration-150',
+              active ? 'text-ink' : 'text-ink-2 hover:text-ink',
             )}
           >
             {option.label}

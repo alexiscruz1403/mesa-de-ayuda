@@ -359,6 +359,22 @@
   }
 }
 
+/* Pages enter with a short fade and 4 px; no exit, so navigating never waits (DESIGN §9). */
+.page-in {
+  animation: page-in 200ms var(--ease-out);
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* Skeletons stay invisible for the first 300 ms: a fast load shows no flash (DESIGN §8). */
+.skeleton {
+  animation: fade-in 150ms var(--ease-out) 300ms backwards;
+}
+
 /* Access screen: example notifications enter in cascade (DESIGN §5.3). */
 .auth-note {
   animation: auth-note-in 520ms var(--ease-out) both;

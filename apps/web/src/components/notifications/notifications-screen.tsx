@@ -22,7 +22,8 @@ import { toast } from 'sonner';
 import { Segmented } from '@/components/auth/segmented';
 import { EmptyState } from '@/components/empty-state';
 import { PageHeader } from '@/components/page-header';
-import { QueryError, RowsSkeleton } from '@/components/query-state';
+import { QueryError } from '@/components/query-state';
+import { ListSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { TableFooter } from '@/components/ui/table';
 import { apiFetch } from '@/lib/api-client';
@@ -91,6 +92,7 @@ export function NotificationsScreen() {
     <div className="mx-auto max-w-[760px]">
       <PageHeader
         title="Notificaciones"
+        refresh={[queryKeys.notificationsAll]}
         actions={
           <Button
             variant="secondary"
@@ -116,7 +118,7 @@ export function NotificationsScreen() {
       </div>
       <section className="rounded-lg bg-surface shadow-ring">
         {query.isPending ? (
-          <RowsSkeleton rows={4} />
+          <ListSkeleton icon />
         ) : query.isError ? (
           <QueryError error={query.error} onRetry={() => void query.refetch()} />
         ) : items.length === 0 ? (

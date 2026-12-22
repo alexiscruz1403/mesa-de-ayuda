@@ -24,9 +24,11 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, useState } from 'react';
-import { QueryError, RowsSkeleton } from '@/components/query-state';
+import { QueryError } from '@/components/query-state';
+import { TicketSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/field';
+import { RefreshButton } from '@/components/ui/refresh-button';
 import { TicketConversation } from '@/components/chat/ticket-conversation';
 import { ApiRequestError, apiFetch } from '@/lib/api-client';
 import { useSession } from '@/lib/auth/auth-provider';
@@ -48,11 +50,7 @@ import { TicketNotFound } from './ticket-not-found';
 export function TicketDetailScreen({ number }: { number: number }) {
   const ticket = useTicket(number);
   if (ticket.isPending) {
-    return (
-      <div className="rounded-lg bg-surface shadow-ring">
-        <RowsSkeleton rows={6} />
-      </div>
-    );
+    return <TicketSkeleton panel />;
   }
   if (ticket.isError) {
     if (ticket.error instanceof ApiRequestError && ticket.error.status === 404) {
@@ -97,13 +95,16 @@ function Loaded({ ticket }: { ticket: TicketDetail }) {
       <div className="flex min-w-0 flex-col gap-4">
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <Link
-              href="/app/inbox"
-              className="mb-2 inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink"
-            >
-              <ArrowLeft aria-hidden className="size-3.5" strokeWidth={1.75} />
-              Bandeja
-            </Link>
+            <div className="mb-1 flex items-center gap-1">
+              <Link
+                href="/app/inbox"
+                className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink"
+              >
+                <ArrowLeft aria-hidden className="size-3.5" strokeWidth={1.75} />
+                Bandeja
+              </Link>
+              <RefreshButton keys={[queryKeys.ticket(ticket.number), queryKeys.ticketsAll]} />
+            </div>
             <h1 className="text-[17px] font-semibold tracking-[-0.025em] text-balance">
               <span className="font-mono font-normal text-ink-3">#{ticket.number}</span>{' '}
               {ticket.subject}

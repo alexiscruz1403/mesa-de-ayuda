@@ -8,13 +8,15 @@ import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import { FormError } from '@/components/auth/form-error';
 import { PageHeader } from '@/components/page-header';
-import { QueryError, RowsSkeleton } from '@/components/query-state';
+import { QueryError } from '@/components/query-state';
+import { FormSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Field, Input } from '@/components/ui/field';
 import { useSettings } from '@/components/chat/uploads';
 import { apiFetch } from '@/lib/api-client';
 import { applyApiError } from '@/lib/form-errors';
 import { queryKeys } from '@/lib/query-keys';
+import { useFormGuard } from '@/lib/unsaved';
 import { WidgetSnippet } from './integrations';
 
 const fields = [
@@ -36,11 +38,9 @@ export function SettingsScreen() {
 
   return (
     <>
-      <PageHeader title="Configuración" />
+      <PageHeader title="Configuración" refresh={[queryKeys.settings]} />
       {settings.isPending ? (
-        <section className="max-w-[640px] rounded-lg bg-surface shadow-ring">
-          <RowsSkeleton rows={4} />
-        </section>
+        <FormSkeleton sections={[1, 2, 3]} className="max-w-[640px]" />
       ) : settings.isError ? (
         <QueryError error={settings.error} onRetry={() => void settings.refetch()} />
       ) : (
@@ -59,18 +59,25 @@ function SettingsForm({ initial }: { initial: GeneralSettings }) {
   });
   const { errors, isDirty } = form.formState;
 
-  useEffect(() => form.reset(initial), [initial, form]);
+  // Newer data from the server never replaces what the person is editing.
+  useEffect(() => form.reset(initial, { keepDirty: true, keepDirtyValues: true }), [initial, form]);
 
   const save = useMutation({
     mutationFn: (values: GeneralSettings) =>
       apiFetch<GeneralSettings>('/settings', { method: 'PATCH', json: values }),
     onSuccess: (saved) => {
       toast.success('Guardamos la configuración');
+      form.reset(saved);
       queryClient.setQueryData(queryKeys.generalSettings, saved);
       // The public settings carry the company name.
       void queryClient.invalidateQueries({ queryKey: queryKeys.settings });
     },
     onError: (error) => applyApiError(error, form.setError, [...fields]),
+  });
+
+  useFormGuard(form, {
+    save: (values) => save.mutateAsync(values),
+    onDiscard: () => form.reset(initial),
   });
 
   const autoClose = useWatch({ control: form.control, name: 'autoCloseDays' });

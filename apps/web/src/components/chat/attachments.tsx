@@ -2,8 +2,9 @@
 
 import { type Attachment, type DownloadResponse, formatBytes } from '@helpdesk/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { FileArchive, FileText, ImageOff, LoaderCircle, X } from 'lucide-react';
+import { FileArchive, FileText, ImageOff, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { Skeleton } from '@/components/ui/skeleton';
 import { apiFetch } from '@/lib/api-client';
 import { errorMessage } from '@/lib/errors';
 import { queryKeys } from '@/lib/query-keys';
@@ -74,7 +75,7 @@ function ImagePreview({ attachment }: { attachment: Attachment }) {
       ) : url.isError ? (
         <ImageOff aria-hidden className="size-5 text-ink-3" strokeWidth={1.75} />
       ) : (
-        <LoaderCircle aria-hidden className="size-4 animate-spin text-ink-3" />
+        <Skeleton className="size-full rounded-none" />
       )}
       <span className="sr-only">Abrir {attachment.fileName}</span>
     </a>

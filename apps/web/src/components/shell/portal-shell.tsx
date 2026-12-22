@@ -61,7 +61,12 @@ export function PortalShell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <main id="contenido" className="mx-auto max-w-[1040px] p-[var(--pad)]">
-        <RequireSession fallback={<ShellSkeleton />}>{children}</RequireSession>
+        <RequireSession fallback={<ShellSkeleton pathname={pathname} />}>
+          {/* A new key per page: each one enters with its own fade (DESIGN §9). */}
+          <div key={pathname} className="page-in">
+            {children}
+          </div>
+        </RequireSession>
       </main>
     </div>
   );

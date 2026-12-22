@@ -4,6 +4,8 @@ import { type ReportMetrics, type ReportQueryInput, shiftDay } from '@helpdesk/s
 import { useState } from 'react';
 import { Segmented } from '@/components/auth/segmented';
 import { PageHeader } from '@/components/page-header';
+import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
+import { queryKeys } from '@/lib/query-keys';
 import { QueryError } from '@/components/query-state';
 import { FilterSelect } from '@/components/search-input';
 import { useTeams } from '@/components/tickets/use-catalog';
@@ -22,7 +24,7 @@ import {
   type MetricKind,
 } from './format';
 import { KpiCard, KpiSkeleton } from './kpi-card';
-import { Panel, Shimmer } from './panel';
+import { Panel } from './panel';
 import { SlaBreakdown } from './sla-breakdown';
 import { ExportButton } from './export-button';
 import { useAgentsReport, useOverview, useSlaReport, useTicketsOverTime } from './use-reports';
@@ -96,6 +98,7 @@ export function DashboardScreen() {
     <div className="flex flex-col gap-4">
       <PageHeader
         title="Dashboard"
+        refresh={[queryKeys.reportsAll, queryKeys.teams]}
         actionsClassName="max-sm:w-full max-sm:flex-col max-sm:items-stretch"
         actions={
           <>
@@ -172,9 +175,9 @@ export function DashboardScreen() {
             ) : series.data ? (
               <CreatedResolvedChart points={series.data} />
             ) : (
-              <div className="px-4 pb-4">
-                <Shimmer className="h-[284px] w-full" />
-              </div>
+              <SkeletonGroup className="px-4 pb-4">
+                <Skeleton className="h-[284px] w-full" />
+              </SkeletonGroup>
             )}
           </Panel>
         )}
@@ -182,13 +185,13 @@ export function DashboardScreen() {
           {overview.data ? (
             <BacklogBar backlog={overview.data.backlog} />
           ) : (
-            <div className="flex flex-col gap-3 px-4 pb-4">
-              <Shimmer className="h-7 w-28" />
-              <Shimmer className="h-2.5 w-full" />
+            <SkeletonGroup className="flex flex-col gap-3 px-4 pb-4">
+              <Skeleton className="h-7 w-28" />
+              <Skeleton className="h-2.5 w-full" />
               {Array.from({ length: 4 }, (_, i) => (
-                <Shimmer key={i} className="h-4 w-full" />
+                <Skeleton key={i} className="h-4 w-full" />
               ))}
-            </div>
+            </SkeletonGroup>
           )}
         </Panel>
       </div>
@@ -205,11 +208,11 @@ export function DashboardScreen() {
             ) : agents.data ? (
               <AgentsTable rows={agents.data} />
             ) : (
-              <div className="flex flex-col gap-3 px-4 pb-4">
+              <SkeletonGroup className="flex flex-col gap-3 px-4 pb-4">
                 {Array.from({ length: 4 }, (_, i) => (
-                  <Shimmer key={i} className="h-8 w-full" />
+                  <Skeleton key={i} className="h-8 w-full" />
                 ))}
-              </div>
+              </SkeletonGroup>
             )}
           </Panel>
           <Panel title="Cumplimiento SLA" note="Por prioridad">
@@ -218,11 +221,11 @@ export function DashboardScreen() {
             ) : sla.data ? (
               <SlaBreakdown report={sla.data} />
             ) : (
-              <div className="flex flex-col gap-4 px-4 pb-4">
+              <SkeletonGroup className="flex flex-col gap-4 px-4 pb-4">
                 {Array.from({ length: 4 }, (_, i) => (
-                  <Shimmer key={i} className="h-10 w-full" />
+                  <Skeleton key={i} className="h-10 w-full" />
                 ))}
-              </div>
+              </SkeletonGroup>
             )}
           </Panel>
         </div>

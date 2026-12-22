@@ -17,7 +17,8 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { PageHeader } from '@/components/page-header';
-import { NoResults, QueryError, RowsSkeleton } from '@/components/query-state';
+import { NoResults, QueryError } from '@/components/query-state';
+import { RowsSkeleton } from '@/components/skeletons';
 import { FilterSelect, SearchInput } from '@/components/search-input';
 import { Button } from '@/components/ui/button';
 import { useLiveTickets } from '@/hooks/use-live-tickets';
@@ -27,6 +28,7 @@ import { useSession } from '@/lib/auth/auth-provider';
 import { priorityLabels, statusLabels } from '@/lib/labels';
 import { qs } from '@/lib/query-string';
 import { queryKeys } from '@/lib/query-keys';
+import { TabPanel, Tabs } from '@/components/ui/tabs';
 import { useDebounced } from '@/lib/use-debounced';
 import { cn } from '@/lib/utils';
 import { TicketTable } from './ticket-table';
@@ -133,6 +135,7 @@ export function InboxScreen() {
     <>
       <PageHeader
         title="Bandeja"
+        refresh={[queryKeys.ticketsAll, queryKeys.teams, queryKeys.tags]}
         actions={
           <Button asChild className="nav:hidden">
             <Link href="/app/tickets/new">
@@ -143,41 +146,33 @@ export function InboxScreen() {
         }
       />
 
-      <div
-        role="tablist"
-        aria-label="Vistas"
-        className="mb-3 flex gap-5 overflow-x-auto shadow-[0_-1px_0_var(--line)_inset]"
-      >
-        {ticketViews.map((id) => (
-          <button
-            key={id}
-            role="tab"
-            type="button"
-            aria-selected={view === id}
-            onClick={() => update({ view: id === defaultView ? null : id })}
-            className={cn(
-              'relative flex h-9 shrink-0 items-center gap-1.5 text-[13.5px] font-medium transition-colors duration-100',
-              view === id
-                ? 'text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[1.5px] after:bg-ink'
-                : 'text-ink-2 hover:text-ink',
-            )}
-          >
-            {viewLabels[id]}
-            {counts.data ? (
-              <span
-                className={cn(
-                  'min-w-5 rounded-full px-1.5 text-center font-mono text-[11px] leading-[18px]',
-                  id === 'breached' && counts.data[id] > 0
-                    ? 'bg-bad-soft text-bad-ink'
-                    : 'bg-surface-3 text-ink-2',
-                )}
-              >
-                {counts.data[id]}
-              </span>
-            ) : null}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        id="inbox"
+        label="Vistas"
+        value={view}
+        onChange={(id) => update({ view: id === defaultView ? null : id })}
+        className="mb-3"
+        items={ticketViews.map((id) => ({
+          value: id,
+          label: (
+            <>
+              {viewLabels[id]}
+              {counts.data ? (
+                <span
+                  className={cn(
+                    'min-w-5 rounded-full px-1.5 text-center font-mono text-[11px] leading-[18px]',
+                    id === 'breached' && counts.data[id] > 0
+                      ? 'bg-bad-soft text-bad-ink'
+                      : 'bg-surface-3 text-ink-2',
+                  )}
+                >
+                  {counts.data[id]}
+                </span>
+              ) : null}
+            </>
+          ),
+        }))}
+      />
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <SearchInput
@@ -215,6 +210,7 @@ export function InboxScreen() {
         </FilterSelect>
         <FilterSelect
           aria-label="Asignado"
+          className="w-[132px] truncate"
           active={!!filters.assigneeId}
           value={filters.assigneeId}
           onChange={(e) => update({ assigneeId: e.target.value })}
@@ -230,6 +226,7 @@ export function InboxScreen() {
         </FilterSelect>
         <FilterSelect
           aria-label="Equipo"
+          className="w-[132px] truncate"
           active={!!filters.teamId}
           value={filters.teamId}
           onChange={(e) => update({ teamId: e.target.value })}
@@ -243,6 +240,7 @@ export function InboxScreen() {
         </FilterSelect>
         <FilterSelect
           aria-label="Etiqueta"
+          className="w-[132px] truncate"
           active={!!filters.tag}
           value={filters.tag}
           onChange={(e) => update({ tag: e.target.value })}
@@ -282,9 +280,13 @@ export function InboxScreen() {
         </FilterSelect>
       </div>
 
-      <section className="overflow-hidden rounded-lg bg-surface shadow-ring">
+      <TabPanel
+        id="inbox"
+        value={view}
+        className="overflow-hidden rounded-lg bg-surface shadow-ring"
+      >
         {tickets.isPending ? (
-          <RowsSkeleton rows={8} />
+          <RowsSkeleton rows={8} columns={6} rowHeight={51} />
         ) : tickets.isError ? (
           <QueryError error={tickets.error} onRetry={() => void tickets.refetch()} />
         ) : rows.length === 0 ? (
@@ -335,7 +337,7 @@ export function InboxScreen() {
             </TableFooter>
           </>
         )}
-      </section>
+      </TabPanel>
     </>
   );
 }

@@ -7,7 +7,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useSettings } from '@/components/chat/uploads';
 import { EmptyState } from '@/components/empty-state';
 import { Logo } from '@/components/logo';
-import { QueryError, RowsSkeleton } from '@/components/query-state';
+import { QueryError } from '@/components/query-state';
+import { MessagesSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { queryKeys } from '@/lib/query-keys';
 import { WidgetConversationView } from './widget-conversation';
@@ -81,7 +82,7 @@ export function WidgetChat() {
       </header>
       {token === undefined || (!token && settings.isPending) ? (
         <div className="p-4">
-          <RowsSkeleton rows={3} />
+          <MessagesSkeleton />
         </div>
       ) : token ? (
         <WidgetConversationView key={token} token={token} onReset={reset} />

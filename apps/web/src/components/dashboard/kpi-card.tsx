@@ -1,7 +1,7 @@
 import { ArrowDownRight, ArrowRight, ArrowUpRight } from 'lucide-react';
+import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import type { Delta } from './format';
-import { Shimmer } from './panel';
 
 const toneClass = {
   good: 'text-ok-ink',
@@ -57,10 +57,10 @@ export function KpiCard({
 
 export function KpiSkeleton() {
   return (
-    <div className="flex flex-col gap-2.5 rounded-lg bg-surface p-4 shadow-ring">
-      <Shimmer className="h-3 w-24" />
-      <Shimmer className="h-7 w-20" />
-      <Shimmer className="h-3 w-32" />
-    </div>
+    <SkeletonGroup className="flex h-[108px] flex-col gap-3 rounded-lg bg-surface p-4 shadow-ring">
+      <Skeleton className="h-3 w-24" />
+      <Skeleton className="h-7 w-20" />
+      <Skeleton className="h-3 w-32 max-w-full" />
+    </SkeletonGroup>
   );
 }

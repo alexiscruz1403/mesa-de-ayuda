@@ -10,7 +10,8 @@ import { toast } from 'sonner';
 import type { z } from 'zod';
 import { FormError } from '@/components/auth/form-error';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { NoResults, QueryError, RowsSkeleton } from '@/components/query-state';
+import { NoResults, QueryError } from '@/components/query-state';
+import { RowsSkeleton } from '@/components/skeletons';
 import { SearchInput } from '@/components/search-input';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
@@ -23,6 +24,7 @@ import { errorMessage } from '@/lib/errors';
 import { applyApiError } from '@/lib/form-errors';
 import { qs } from '@/lib/query-string';
 import { queryKeys } from '@/lib/query-keys';
+import { useFormGuard } from '@/lib/unsaved';
 import { useDebounced } from '@/lib/use-debounced';
 
 type FormIn = z.input<typeof createCompanySchema>;
@@ -244,10 +246,16 @@ function CompanyDialog({
     onError: (error) => applyApiError(error, form.setError, ['name', 'domain', 'notes']),
   });
 
+  const leave = useFormGuard(form, {
+    active: open,
+    save: (values) => save.mutateAsync(values),
+    onDiscard: () => onOpenChange(false),
+  });
+
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => (next ? onOpenChange(true) : leave(() => onOpenChange(false)))}
       title={company ? 'Editar empresa' : 'Nueva empresa'}
       footer={
         <>

@@ -5,7 +5,8 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { Plus, Ticket } from 'lucide-react';
 import Link from 'next/link';
 import { EmptyState } from '@/components/empty-state';
-import { QueryError, RowsSkeleton } from '@/components/query-state';
+import { QueryError } from '@/components/query-state';
+import { RowsSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { TableFooter } from '@/components/ui/table';
 import { apiFetch } from '@/lib/api-client';
@@ -41,7 +42,7 @@ export function CustomerTickets({ customerId }: { customerId: string }) {
         {rows.length > 0 ? newTicket : null}
       </div>
       {tickets.isPending ? (
-        <RowsSkeleton rows={3} />
+        <RowsSkeleton rows={3} rowHeight={51} />
       ) : tickets.isError ? (
         <QueryError error={tickets.error} onRetry={() => void tickets.refetch()} />
       ) : rows.length === 0 ? (

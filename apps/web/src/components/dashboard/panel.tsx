@@ -23,8 +23,3 @@ export function Panel({
     </section>
   );
 }
-
-/** Grey block with the shape of what is loading (DESIGN §8). */
-export function Shimmer({ className }: { className?: string }) {
-  return <div aria-hidden className={cn('animate-pulse rounded-md bg-surface-3', className)} />;
-}

@@ -66,11 +66,14 @@ export function Dialog({
                 </DialogPrimitive.Description>
               )}
             </div>
-            <DialogPrimitive.Close asChild>
-              <Button variant="ghost" size="icon-sm" aria-label="Cerrar">
-                <X />
-              </Button>
-            </DialogPrimitive.Close>
+            {/* An alert is answered with its buttons; the focus starts on the first one. */}
+            {role === 'dialog' ? (
+              <DialogPrimitive.Close asChild>
+                <Button variant="ghost" size="icon-sm" aria-label="Cerrar">
+                  <X />
+                </Button>
+              </DialogPrimitive.Close>
+            ) : null}
           </div>
           {children ? (
             <div className="max-h-[70vh] overflow-y-auto px-5 pb-5">{children}</div>

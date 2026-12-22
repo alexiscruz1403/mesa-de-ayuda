@@ -76,6 +76,18 @@ export interface ApiFetchInit extends Omit<RequestInit, 'body'> {
   body?: BodyInit;
 }
 
+let freshReads = 0;
+
+/** While `run` is pending, reads ask the API to skip its cache (the refresh button). */
+export async function withFreshReads<T>(run: () => Promise<T>): Promise<T> {
+  freshReads += 1;
+  try {
+    return await run();
+  } finally {
+    freshReads -= 1;
+  }
+}
+
 /** One request without the session retry: the chat widget has its own token and no session. */
 export async function apiRequest<T>(path: string, init: ApiFetchInit = {}): Promise<T> {
   const { json, headers, ...rest } = init;
@@ -86,6 +98,7 @@ export async function apiRequest<T>(path: string, init: ApiFetchInit = {}): Prom
       ...rest,
       headers: {
         Accept: 'application/json',
+        ...(freshReads > 0 && (rest.method ?? 'GET') === 'GET' && { 'Cache-Control': 'no-cache' }),
         ...(json !== undefined && { 'Content-Type': 'application/json' }),
         ...(accessToken && { Authorization: `Bearer ${accessToken}` }),
         ...headers,

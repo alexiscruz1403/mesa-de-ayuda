@@ -7,7 +7,8 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
-import { NoResults, QueryError, RowsSkeleton } from '@/components/query-state';
+import { NoResults, QueryError } from '@/components/query-state';
+import { RowsSkeleton } from '@/components/skeletons';
 import { TagPill } from '@/components/tickets/indicators';
 import { useCategories, useTags } from '@/components/tickets/use-catalog';
 import { Badge } from '@/components/ui/badge';
@@ -15,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { CardList, ListCard } from '@/components/ui/card-list';
 import { Table, Td, Th, Tr } from '@/components/ui/table';
 import { apiFetch } from '@/lib/api-client';
+import { TabPanel, Tabs } from '@/components/ui/tabs';
 import { useSession } from '@/lib/auth/auth-provider';
 import { errorMessage } from '@/lib/errors';
 import { queryKeys } from '@/lib/query-keys';
@@ -24,6 +26,11 @@ import { CategoryDialog, TagDialog } from './catalog-dialogs';
 type TabId = 'categories' | 'tags';
 
 const ticketCount = (n: number) => (n === 1 ? '1 ticket' : `${n} tickets`);
+
+const tabs = [
+  { value: 'categories', label: 'Categorías' },
+  { value: 'tags', label: 'Etiquetas' },
+] as const;
 
 /** RF-52: categories (admins) and tags (admins and supervisors). */
 export function CatalogScreen() {
@@ -37,6 +44,7 @@ export function CatalogScreen() {
     <>
       <PageHeader
         title="Categorías y etiquetas"
+        refresh={[queryKeys.categories, queryKeys.tags]}
         actions={
           tab === 'categories' ? (
             can('categories:manage') ? (
@@ -53,46 +61,21 @@ export function CatalogScreen() {
           ) : null
         }
       />
-      <div
-        role="tablist"
-        aria-label="Catálogo"
-        className="mb-3 flex gap-1 shadow-[0_1px_0_var(--line)]"
-      >
-        {(
-          [
-            ['categories', 'Categorías'],
-            ['tags', 'Etiquetas'],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            id={`tab-${id}`}
-            aria-selected={tab === id}
-            aria-controls={`panel-${id}`}
-            onClick={() => setTab(id)}
-            className={cn(
-              '-mb-px h-9 border-b-2 border-transparent px-3 text-[13.5px] font-medium text-ink-2 hover:text-ink',
-              tab === id && 'border-ink text-ink',
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <section
-        role="tabpanel"
-        id={`panel-${tab}`}
-        aria-labelledby={`tab-${tab}`}
-        className="rounded-lg bg-surface shadow-ring"
-      >
+      <Tabs
+        id="catalog"
+        label="Catálogo"
+        value={tab}
+        items={tabs}
+        onChange={setTab}
+        className="mb-3"
+      />
+      <TabPanel id="catalog" value={tab} className="rounded-lg bg-surface shadow-ring">
         {tab === 'categories' ? (
           <CategoriesPanel onEdit={(item) => setDialog({ kind: 'category', item })} />
         ) : (
           <TagsPanel onEdit={(item) => setDialog({ kind: 'tag', item })} />
         )}
-      </section>
+      </TabPanel>
 
       <CategoryDialog
         open={dialog?.kind === 'category'}

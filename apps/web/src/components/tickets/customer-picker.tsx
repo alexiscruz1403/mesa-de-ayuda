@@ -4,6 +4,7 @@ import type { Customer, Page } from '@helpdesk/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Search, X } from 'lucide-react';
 import { useId, useState } from 'react';
+import { OptionsSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { controlClass } from '@/components/ui/field';
 import { apiFetch } from '@/lib/api-client';
@@ -105,7 +106,9 @@ export function CustomerPicker({
           className="absolute inset-x-0 top-[42px] z-20 rounded-lg bg-surface-pop p-1.5 shadow-pop"
         >
           {results.isPending ? (
-            <li className="px-2.5 py-2 text-[13px] text-ink-3">Buscando…</li>
+            <li>
+              <OptionsSkeleton />
+            </li>
           ) : options.length === 0 ? (
             <li className="px-2.5 py-2 text-[13px] text-ink-3">
               Ningún cliente coincide con «{q}». Creá la ficha desde Clientes.
