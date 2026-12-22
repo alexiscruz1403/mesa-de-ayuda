@@ -7,7 +7,9 @@ and boletería: everything in Docker, deployed by GitHub Actions over SSH.
   `portfolio-postgres` and the Docker network `portfolio`. This repo never starts or redefines them.
 - **This project** (Compose project `soporte`, [`docker-compose.yml`](docker-compose.yml)): `api`
   (Express) and `web` (Next.js standalone) on the `portfolio` network with aliases `soporte-api` and
-  `soporte-web`, plus `migrate` (Prisma CLI, profile `tools`). No ports are published on the host.
+  `soporte-web`, plus `migrate` (Prisma CLI, profile `tools`) and `redis`, the API's read cache, on an
+  internal network only the API shares. Redis keeps nothing on disk and uses 64 MB at most; `deploy.sh`
+  empties it after reloading the demo data. No ports are published on the host.
 - **Caddy**: [`caddy/soporte.caddy`](caddy/soporte.caddy) is copied to `~/portfolio/infra/sites/` on
   every deploy. `/api/*` and `/socket.io*` go to the API, the rest to the web.
 
@@ -71,6 +73,8 @@ Images are built on the VPS: avoid pushing to `main` of two projects at the same
 ```bash
 bash deploy/app.sh ps
 bash deploy/app.sh logs -f api
+bash deploy/app.sh exec redis redis-cli info memory          # cache usage
+bash deploy/app.sh exec redis redis-cli FLUSHALL             # empty the cache
 bash deploy/app.sh run --rm migrate                          # prisma migrate deploy
 bash deploy/app.sh run --rm migrate pnpm exec prisma db seed # reload demo data (deploy.sh already does it)
 ```

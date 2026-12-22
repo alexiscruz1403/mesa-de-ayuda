@@ -68,6 +68,8 @@ and answer from the console as the supervisor.
   urgent tickets that breach their SLA move to another agent of the team; duplicates can be merged
   into the customer's other ticket.
 - **CSV export** of the period's tickets from the dashboard, and **holidays** in the business hours.
+- **No lost work**: leaving a form with unsaved changes asks first, with the option to save; every
+  screen has a refresh button and loads with skeletons shaped like its content.
 - **Roles**: admin, supervisor, agent and customer, checked by the API on every endpoint.
 
 ## Architecture
@@ -84,6 +86,7 @@ flowchart LR
   WS[Socket.IO]
   Jobs[node-cron jobs<br/>SLA check, assignment queue]
   DB[(PostgreSQL<br/>Prisma)]
+  Cache[(Redis<br/>read cache)]
   R2[(Cloudflare R2<br/>attachments)]
   Mail[Resend<br/>emails in and out]
   AI[Google Gemini]
@@ -95,6 +98,7 @@ flowchart LR
   API --- WS
   API --- Jobs
   API --> DB
+  API --> Cache
   API -->|presigned URLs| R2
   API --> Mail
   Mail -->|signed webhook| API
@@ -139,6 +143,9 @@ UPDATE`, so two tickets arriving at the same time never read the same round-robi
   each run only acts on rows whose state still needs it, so a repeated or late run does no harm.
 - **Reports in SQL.** The dashboard numbers are aggregated in PostgreSQL (`generate_series` for empty
   days, day buckets in the viewer's time zone) instead of loading tickets into memory.
+- **An optional cache.** Redis keeps the reads that repeat a lot and change little (settings, catalog,
+  teams, dashboard) and every write drops its group. If Redis is down the API reads from PostgreSQL;
+  tickets and messages are never cached.
 - **Short-lived access tokens.** A 15-minute JWT in memory plus a rotating refresh token in an
   `httpOnly` cookie; reusing a rotated refresh token revokes every session of its owner.
 - **Shared storage, own prefix.** Attachments go to a Cloudflare R2 bucket shared with other
@@ -161,7 +168,7 @@ Requirements: Node.js 22, pnpm 9 and Docker.
 
 ```bash
 pnpm install
-pnpm db:up                                  # PostgreSQL 17 on localhost:5434 (helpdesk + helpdesk_test)
+pnpm db:up                                  # PostgreSQL 17 on localhost:5434 and Redis on localhost:6380
 cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env
 pnpm db:migrate                             # applies the Prisma migrations to helpdesk
@@ -183,7 +190,7 @@ AI needs `GEMINI_API_KEY`; tickets by email need `RESEND_API_KEY`, `RESEND_WEBHO
 | `pnpm test`       | Vitest (the API tests run against `helpdesk_test`)                    |
 | `pnpm test:e2e`   | Playwright against the seeded `helpdesk` database (reuses `pnpm dev`) |
 | `pnpm format`     | Prettier                                                              |
-| `pnpm db:up`      | Starts the development PostgreSQL container                           |
+| `pnpm db:up`      | Starts the development PostgreSQL and Redis containers                |
 | `pnpm db:migrate` | Creates/applies migrations in development                             |
 | `pnpm db:seed`    | Wipes the demo tables and loads the demo data                         |
 | `pnpm db:reset`   | Drops the development database and re-applies migrations              |
@@ -196,7 +203,7 @@ Run `pnpm --filter @helpdesk/e2e exec playwright install chromium` once before t
   assignment, and the API endpoints against a real PostgreSQL database.
 - **End-to-end** (Playwright): the customer opens a ticket in the portal, the agent replies from the
   console, and the reply reaches the portal live without a reload; a visitor does the same from the
-  chat widget.
+  chat widget. Also the unsaved changes warning and the refresh button.
 - **GitHub Actions**: format, lint, typecheck, tests and build on every pull request; the E2E job
   seeds a database and runs against the production builds; pushes to `main` deploy to the VPS.
 
@@ -204,6 +211,6 @@ Run `pnpm --filter @helpdesk/e2e exec playwright install chromium` once before t
 
 A VPS shared with other portfolio projects runs the app with Docker Compose behind Caddy: an API
 image, a one-off `migrate` image for Prisma migrations and the seed, and the Next.js standalone
-server, with a PostgreSQL database and user of its own on the shared server and a daily backup to
+server and a small Redis of its own, with a PostgreSQL database and user of its own on the shared server and a daily backup to
 R2. See
 [`deploy/README.md`](deploy/README.md).
