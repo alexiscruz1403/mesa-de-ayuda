@@ -1,4 +1,5 @@
 import { messageSchema, ticketReadsSchema, timelineItemSchema } from '@helpdesk/shared';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -255,6 +256,52 @@ describe('read receipts (RF-21)', () => {
       .set('Authorization', customer.auth)
       .send({ messageId: note.body.id });
     expect(res.status).toBe(404);
+  });
+});
+
+describe('sending the same message again', () => {
+  const eventsOf = (ticketId: string) => db.ticketEvent.count({ where: { ticketId } });
+
+  it('answers the saved message without repeating its effects', async () => {
+    const { agent, ticket } = await scenario('new');
+    const body = { id: randomUUID(), body: 'Lo escribí sin conexión' };
+    const first = await send(agent.auth, ticket.number, body).expect(201);
+    expect(first.body.id).toBe(body.id);
+    const events = await eventsOf(ticket.id);
+
+    const again = await send(agent.auth, ticket.number, body).expect(201);
+    expect(again.body).toEqual(first.body);
+    expect(await db.message.count({ where: { ticketId: ticket.id } })).toBe(1);
+    expect(await eventsOf(ticket.id)).toBe(events);
+  });
+
+  it('saves one when both arrive at once', async () => {
+    const { customer, ticket } = await scenario('open');
+    const body = { id: randomUUID(), body: 'Dos veces a la vez' };
+    const answers = await Promise.all(
+      Array.from({ length: 4 }, () => send(customer.auth, ticket.number, body)),
+    );
+    expect(answers.map((a) => a.status)).toEqual([201, 201, 201, 201]);
+    expect(await db.message.count({ where: { ticketId: ticket.id } })).toBe(1);
+  });
+
+  it('answers it even if the ticket closed in between, and rejects a new one', async () => {
+    const { customer, ticket } = await scenario('open');
+    const body = { id: randomUUID(), body: 'Llegó antes del cierre' };
+    await send(customer.auth, ticket.number, body).expect(201);
+    await db.ticket.update({ where: { id: ticket.id }, data: { status: 'closed' } });
+    await send(customer.auth, ticket.number, body).expect(201);
+    const late = await send(customer.auth, ticket.number, { id: randomUUID(), body: 'Tarde' });
+    expect(late.body.error.code).toBe('TICKET_CLOSED');
+  });
+
+  it('does not answer a message of someone else', async () => {
+    const { customer, agent, ticket } = await scenario('open');
+    const body = { id: randomUUID(), body: 'interna', isInternal: true };
+    await send(agent.auth, ticket.number, body).expect(201);
+    const res = await send(customer.auth, ticket.number, { id: body.id, body: 'Hola' });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('ID_IN_USE');
   });
 });
 

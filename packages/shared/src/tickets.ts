@@ -154,6 +154,8 @@ const reasonSchema = z.string().trim().max(500, 'Usá como máximo 500 caractere
 
 /** Customer, from the portal (RF-08). */
 export const createTicketSchema = z.object({
+  /** Chosen by the client: sending the same ticket again answers the one already created. */
+  id: z.uuid().optional(),
   subject: subjectSchema,
   description: descriptionSchema,
   categoryId: optionalId,

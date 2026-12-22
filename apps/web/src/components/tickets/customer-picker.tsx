@@ -1,18 +1,53 @@
 'use client';
 
-import type { Customer, Page } from '@helpdesk/shared';
-import { useQuery } from '@tanstack/react-query';
+import type { Customer, Page, TicketSummary } from '@helpdesk/shared';
+import {
+  type InfiniteData,
+  type QueryClient,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { Search, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { OptionsSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { controlClass } from '@/components/ui/field';
 import { apiFetch } from '@/lib/api-client';
+import { useOffline } from '@/lib/offline/connection';
 import { qs } from '@/lib/query-string';
 import { queryKeys } from '@/lib/query-keys';
 import { useDebounced } from '@/lib/use-debounced';
 import { cn } from '@/lib/utils';
 import { Avatar } from './indicators';
+
+export type PickedCustomer = Pick<Customer, 'id' | 'fullName' | 'email' | 'company'>;
+
+const normalize = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
+
+/** Customers of the saved lists of customers and tickets. */
+function savedCustomers(queryClient: QueryClient, q: string): PickedCustomer[] {
+  const rows = <T,>(queryKey: readonly string[]): T[] =>
+    queryClient
+      .getQueriesData<Page<T> | InfiniteData<Page<T>>>({ queryKey })
+      .flatMap(([, data]) => {
+        if (!data) return [];
+        if ('pages' in data) return data.pages.flatMap((page) => page.data);
+        // The counters of the views share the key and are not a list.
+        return Array.isArray(data.data) ? data.data : [];
+      });
+  const all: PickedCustomer[] = [
+    ...rows<Customer>(queryKeys.customersAll),
+    ...rows<TicketSummary>(queryKeys.ticketsAll).map((ticket) => ticket.customer),
+  ];
+  const text = normalize(q);
+  return [...new Map(all.map((customer) => [customer.id, customer])).values()]
+    .filter((c) => normalize(`${c.fullName} ${c.email}`).includes(text))
+    .slice(0, 6);
+}
 
 /** Search box with results to choose the customer of a ticket (combobox, keyboard friendly). */
 export function CustomerPicker({
@@ -22,13 +57,15 @@ export function CustomerPicker({
   describedBy,
   id,
 }: {
-  value: Customer | null;
-  onChange: (customer: Customer | null) => void;
+  value: PickedCustomer | null;
+  onChange: (customer: PickedCustomer | null) => void;
   invalid?: boolean;
   describedBy?: string;
   id?: string;
 }) {
   const listId = useId();
+  const queryClient = useQueryClient();
+  const offline = useOffline();
   const [search, setSearch] = useState('');
   const [active, setActive] = useState(0);
   const q = useDebounced(search.trim());
@@ -37,7 +74,8 @@ export function CustomerPicker({
     queryFn: () => apiFetch<Page<Customer>>(`/customers${qs({ q, limit: 6 })}`),
     enabled: q.length >= 2,
   });
-  const options = results.data?.data ?? [];
+  // Without a connection, among the ones already on the device.
+  const options = offline ? savedCustomers(queryClient, q) : (results.data?.data ?? []);
 
   if (value) {
     return (
@@ -105,13 +143,15 @@ export function CustomerPicker({
           role="listbox"
           className="absolute inset-x-0 top-[42px] z-20 rounded-lg bg-surface-pop p-1.5 shadow-pop"
         >
-          {results.isPending ? (
+          {results.isPending && !offline ? (
             <li>
               <OptionsSkeleton />
             </li>
           ) : options.length === 0 ? (
             <li className="px-2.5 py-2 text-[13px] text-ink-3">
-              Ningún cliente coincide con «{q}». Creá la ficha desde Clientes.
+              {offline
+                ? `Ningún cliente guardado en este dispositivo coincide con «${q}».`
+                : `Ningún cliente coincide con «${q}». Creá la ficha desde Clientes.`}
             </li>
           ) : (
             options.map((customer, index) => (

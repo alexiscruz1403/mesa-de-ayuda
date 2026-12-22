@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, useState } from 'react';
-import { QueryError } from '@/components/query-state';
+import { NotSaved, QueryError } from '@/components/query-state';
 import { TicketSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/field';
@@ -34,6 +34,7 @@ import { ApiRequestError, apiFetch } from '@/lib/api-client';
 import { useSession } from '@/lib/auth/auth-provider';
 import { channelLabels, formatDateTime, priorityLabels, statusOptionLabels } from '@/lib/labels';
 import { qs } from '@/lib/query-string';
+import { useOffline } from '@/lib/offline/connection';
 import { queryKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
 import { Avatar, PriorityIndicator, SlaBadge, StatusBadge, TagPill } from './indicators';
@@ -49,6 +50,7 @@ import { TicketNotFound } from './ticket-not-found';
 /** Console ticket detail (DESIGN §5.1): conversation on the left, 330 px properties on the right. */
 export function TicketDetailScreen({ number }: { number: number }) {
   const ticket = useTicket(number);
+  if (ticket.isPending && ticket.isPaused) return <NotSaved />;
   if (ticket.isPending) {
     return <TicketSkeleton panel />;
   }
@@ -67,6 +69,7 @@ export function TicketDetailScreen({ number }: { number: number }) {
 
 function Loaded({ ticket }: { ticket: TicketDetail }) {
   const { user, can } = useSession();
+  const offline = useOffline();
   const teams = useTeams();
   const [reassigning, setReassigning] = useState(false);
   const [merging, setMerging] = useState(false);
@@ -123,6 +126,7 @@ function Loaded({ ticket }: { ticket: TicketDetail }) {
             {canTake ? (
               <Button
                 variant="secondary"
+                disabled={offline}
                 loading={take.isPending}
                 onClick={() => take.mutate(undefined)}
               >
@@ -131,19 +135,23 @@ function Loaded({ ticket }: { ticket: TicketDetail }) {
               </Button>
             ) : null}
             {can('tickets:assign') && !isAgent && !closed ? (
-              <Button variant="secondary" onClick={() => setReassigning(true)}>
+              <Button variant="secondary" disabled={offline} onClick={() => setReassigning(true)}>
                 <Users aria-hidden />
                 Reasignar
               </Button>
             ) : null}
             {can('tickets:merge') && !closed ? (
-              <Button variant="secondary" onClick={() => setMerging(true)}>
+              <Button variant="secondary" disabled={offline} onClick={() => setMerging(true)}>
                 <GitMerge aria-hidden />
                 Fusionar…
               </Button>
             ) : null}
             {ticket.status !== 'resolved' && !closed ? (
-              <Button loading={status.isPending} onClick={() => status.mutate('resolved')}>
+              <Button
+                disabled={offline}
+                loading={status.isPending}
+                onClick={() => status.mutate('resolved')}
+              >
                 <Check aria-hidden />
                 {status.isPending ? 'Resolviendo…' : 'Resolver'}
               </Button>
@@ -216,9 +224,12 @@ function PropertiesPanel({
   onReassign: () => void;
 }) {
   const { user, can } = useSession();
+  const isAgent = user?.role === 'agent';
   const categories = useCategories();
   const tags = useTags();
-  const editable = can('tickets:update') && !closed;
+  const offline = useOffline();
+  const editable = can('tickets:update') && !closed && !offline;
+  const assignable = can('tickets:assign') && !isAgent && !closed && !offline;
   const n = ticket.number;
 
   const status = useTicketMutation(
@@ -234,7 +245,6 @@ function PropertiesPanel({
   // `new` cannot be chosen by hand; it only shows while the ticket is new.
   const statusOptions = ticketStatuses.filter((s) => s !== 'new' || ticket.status === 'new');
   const availableTags = (tags.data ?? []).filter((t) => !ticket.tags.some((x) => x.id === t.id));
-  const isAgent = user?.role === 'agent';
 
   return (
     <aside aria-label="Propiedades del ticket" className="flex min-w-0 flex-col gap-4">
@@ -289,7 +299,7 @@ function PropertiesPanel({
           </Select>
         </Prop>
         <Prop label="Equipo">
-          <PropButton disabled={isAgent || closed || !can('tickets:assign')} onClick={onReassign}>
+          <PropButton disabled={!assignable} onClick={onReassign}>
             {ticket.team ? (
               ticket.team.name
             ) : (
@@ -298,7 +308,7 @@ function PropertiesPanel({
           </PropButton>
         </Prop>
         <Prop label="Asignado">
-          <PropButton disabled={isAgent || closed || !can('tickets:assign')} onClick={onReassign}>
+          <PropButton disabled={!assignable} onClick={onReassign}>
             <Avatar name={ticket.assignee?.fullName ?? null} size="xs" />
             <span className={cn('truncate', !ticket.assignee && 'text-ink-3')}>
               {ticket.assignee?.fullName ?? 'Sin asignar'}

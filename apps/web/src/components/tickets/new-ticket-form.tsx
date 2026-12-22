@@ -22,13 +22,16 @@ import { InitialFilesField, useInitialFiles } from '@/components/chat/initial-fi
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Field, Input, Select, Textarea } from '@/components/ui/field';
-import { apiFetch } from '@/lib/api-client';
+import { ApiRequestError, apiFetch, isConnectionError } from '@/lib/api-client';
 import { useSession } from '@/lib/auth/auth-provider';
 import { applyApiError } from '@/lib/form-errors';
 import { priorityLabels } from '@/lib/labels';
+import { isOffline } from '@/lib/offline/connection';
+import { enqueue } from '@/lib/offline/outbox';
+import { useSendId } from '@/lib/offline/send-id';
 import { queryKeys } from '@/lib/query-keys';
 import { useFormGuard } from '@/lib/unsaved';
-import { CustomerPicker } from './customer-picker';
+import { CustomerPicker, type PickedCustomer } from './customer-picker';
 import { useCategories, useTeams } from './use-catalog';
 
 type StaffIn = z.input<typeof createStaffTicketSchema>;
@@ -44,9 +47,54 @@ const staffFields = [
   'channel',
 ] as const;
 
+/**
+ * Creates the ticket, or leaves it in the outbox (null) while there is no connection. Files cannot
+ * wait there, so a ticket with files stays on the form.
+ */
+function useCreateTicket(files: ReturnType<typeof useInitialFiles>) {
+  const sendId = useSendId();
+  return async (
+    values: { subject: string; description: string },
+    customerName?: string,
+  ): Promise<TicketDetail | null> => {
+    const hasFiles = files.files.length > 0;
+    const id = sendId.idFor(values);
+    const queue = async () => {
+      await enqueue({ id, kind: 'ticket', payload: values, customerName });
+      sendId.reset();
+      return null;
+    };
+    if (isOffline()) {
+      if (!hasFiles) return queue();
+      throw new ApiRequestError(
+        0,
+        'OFFLINE_FILES',
+        'Sin conexión no se pueden enviar archivos. Quitalos, o esperá a que vuelva la conexión.',
+      );
+    }
+    let ticket: TicketDetail;
+    try {
+      ticket = await apiFetch<TicketDetail>('/tickets', {
+        method: 'POST',
+        json: { ...values, id },
+      });
+    } catch (error) {
+      if (isConnectionError(error) && !hasFiles) return queue();
+      throw error;
+    }
+    await files.send(ticket.number);
+    sendId.reset();
+    return ticket;
+  };
+}
+
 function useCreated() {
   const queryClient = useQueryClient();
-  return (ticket: TicketDetail) => {
+  return (ticket: TicketDetail | null) => {
+    if (!ticket) {
+      toast('Guardamos el ticket', { description: 'Se envía al recuperar la conexión.' });
+      return;
+    }
     toast.success(`Creaste el ticket #${ticket.number}`);
     queryClient.setQueryData(queryKeys.ticket(ticket.number), ticket);
     void queryClient.invalidateQueries({ queryKey: queryKeys.ticketsAll });
@@ -62,7 +110,7 @@ export function StaffNewTicketForm() {
   const categories = useCategories();
   const teams = useTeams();
   const isAgent = user?.role === 'agent';
-  const [customer, setCustomer] = useState<Customer | null>(null);
+  const [customer, setCustomer] = useState<PickedCustomer | null>(null);
   const preset = useQuery({
     queryKey: queryKeys.customer(presetCustomerId ?? ''),
     queryFn: () => apiFetch<Customer>(`/customers/${presetCustomerId}`),
@@ -96,12 +144,9 @@ export function StaffNewTicketForm() {
 
   const onCreated = useCreated();
   const files = useInitialFiles();
+  const createTicket = useCreateTicket(files);
   const create = useMutation({
-    mutationFn: async (values: StaffOut) => {
-      const ticket = await apiFetch<TicketDetail>('/tickets', { method: 'POST', json: values });
-      await files.send(ticket.number);
-      return ticket;
-    },
+    mutationFn: (values: StaffOut) => createTicket(values, chosen?.fullName),
     onSuccess: onCreated,
     onError: (error) => applyApiError(error, form.setError, staffFields),
   });
@@ -130,7 +175,11 @@ export function StaffNewTicketForm() {
         className="flex flex-col gap-4 rounded-lg bg-surface p-5 shadow-ring"
         onSubmit={form.handleSubmit((values) =>
           create.mutate(values, {
-            onSuccess: (ticket) => router.push(`/app/tickets/${ticket.number}`),
+            onSuccess: (ticket) => {
+              // Without a connection the browser may load the page again: nothing is unsaved.
+              if (!ticket) form.reset();
+              router.push(ticket ? `/app/tickets/${ticket.number}` : '/app/inbox');
+            },
           }),
         )}
       >
@@ -278,12 +327,9 @@ export function PortalNewTicketForm() {
   const { errors } = form.formState;
   const onCreated = useCreated();
   const files = useInitialFiles();
+  const createTicket = useCreateTicket(files);
   const create = useMutation({
-    mutationFn: async (values: CustomerOut) => {
-      const ticket = await apiFetch<TicketDetail>('/tickets', { method: 'POST', json: values });
-      await files.send(ticket.number);
-      return ticket;
-    },
+    mutationFn: (values: CustomerOut) => createTicket(values),
     onSuccess: onCreated,
     onError: (error) =>
       applyApiError(error, form.setError, ['subject', 'description', 'categoryId']),
@@ -306,7 +352,11 @@ export function PortalNewTicketForm() {
         className="flex flex-col gap-4 rounded-lg bg-surface p-5 shadow-ring"
         onSubmit={form.handleSubmit((values) =>
           create.mutate(values, {
-            onSuccess: (ticket) => router.push(`/portal/tickets/${ticket.number}`),
+            onSuccess: (ticket) => {
+              // Without a connection the browser may load the page again: nothing is unsaved.
+              if (!ticket) form.reset();
+              router.push(ticket ? `/portal/tickets/${ticket.number}` : '/portal/tickets');
+            },
           }),
         )}
       >

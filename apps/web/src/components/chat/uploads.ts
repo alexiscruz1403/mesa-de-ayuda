@@ -8,20 +8,19 @@ import {
   type PublicSettings,
   isAllowedAttachmentType,
 } from '@helpdesk/shared';
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { useCallback, useRef, useState } from 'react';
 import { apiFetch } from '@/lib/api-client';
 import { errorMessage } from '@/lib/errors';
 import { queryKeys } from '@/lib/query-keys';
 
 /** `GET /settings`: whether R2 is configured (attachments on or off). */
-export function useSettings() {
-  return useQuery({
-    queryKey: queryKeys.settings,
-    queryFn: () => apiFetch<PublicSettings>('/settings'),
-    staleTime: Infinity,
-  });
-}
+export const settingsQuery = queryOptions({
+  queryKey: queryKeys.settings,
+  queryFn: () => apiFetch<PublicSettings>('/settings'),
+  staleTime: Infinity,
+});
+export const useSettings = () => useQuery(settingsQuery);
 
 const byExtension: Record<string, string> = {
   png: 'image/png',

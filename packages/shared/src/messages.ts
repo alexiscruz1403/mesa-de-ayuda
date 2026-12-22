@@ -27,6 +27,8 @@ const bodySchema = z.string().trim().max(10000, 'Usá como máximo 10000 caracte
 /** `POST /tickets/:number/messages` (RF-19, RF-22, RF-25). */
 export const sendMessageSchema = z
   .object({
+    /** Chosen by the client: sending the same message again answers the one already saved. */
+    id: z.uuid().optional(),
     body: bodySchema.default(''),
     isInternal: z.boolean().default(false),
     attachmentIds: z

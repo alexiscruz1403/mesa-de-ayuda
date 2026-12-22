@@ -1,4 +1,4 @@
-import { CircleAlert, type LucideIcon } from 'lucide-react';
+import { CircleAlert, CloudOff, type LucideIcon } from 'lucide-react';
 import { type ReactNode } from 'react';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,17 @@ export function QueryError({ error, onRetry }: { error: unknown; onRetry: () => 
           Reintentar
         </Button>
       }
+    />
+  );
+}
+
+/** Without a connection and never loaded on this device: `isPending && isPaused` in the query. */
+export function NotSaved() {
+  return (
+    <EmptyState
+      icon={CloudOff}
+      title="No está guardado en este dispositivo"
+      description="Se carga solo cuando vuelva la conexión."
     />
   );
 }

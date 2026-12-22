@@ -11,7 +11,7 @@ import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { FormError } from '@/components/auth/form-error';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { QueryError } from '@/components/query-state';
+import { NotSaved, QueryError } from '@/components/query-state';
 import { FormSkeleton } from '@/components/skeletons';
 import { CustomerTickets } from '@/components/tickets/customer-tickets';
 import { Badge } from '@/components/ui/badge';
@@ -62,7 +62,9 @@ export function CustomerDetail({ id }: { id: string }) {
           keys={[queryKeys.customer(id), queryKeys.ticketsAll, queryKeys.companiesAll]}
         />
       </div>
-      {query.isPending ? (
+      {query.isPending && query.isPaused ? (
+        <NotSaved />
+      ) : query.isPending ? (
         <FormSkeleton title sections={[5]} />
       ) : query.isError ? (
         <div className="rounded-lg bg-surface shadow-ring">

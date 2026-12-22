@@ -208,7 +208,7 @@ Plataforma de soporte tipo "helpdesk" (inspirada en Zendesk/Freshdesk, a escala 
 | RNF-21 | Privacidad | A la IA no se le envían nombre, email ni empresa del cliente, ni notas internas; los emails y números largos del texto se enmascaran. |
 | RNF-22 | Rendimiento | Caché de lectura en un Redis propio de la VPS para lo que se pide seguido y cambia poco (sección 5.3.1). Es opcional: sin Redis o con Redis caído, la app sigue leyendo de PostgreSQL. |
 | RNF-23 | Usabilidad | Ningún formulario con cambios sin guardar se pierde sin aviso, y toda pantalla con datos que cambian tiene un botón para actualizarlos (DESIGN §8). |
-| RNF-24 | Usabilidad | La web se instala como app (PWA), una por rol: administración, supervisor, agente y cliente. Un banner lo ofrece con la sesión iniciada. Sin conexión muestra un aviso y no guarda datos en el dispositivo. |
+| RNF-24 | Usabilidad | La web se instala como app (PWA), una por rol: administración, supervisor, agente y cliente. Un banner lo ofrece con la sesión iniciada. Sin conexión se sigue trabajando: se ven los tickets visitados y los recientes, y los mensajes, notas internas y tickets nuevos se envían solos al volver. Los datos quedan en el dispositivo hasta 7 días y se borran al cerrar sesión. |
 
 ---
 
@@ -1029,7 +1029,13 @@ apps/web/src/
 - Formularios con React Hook Form + los mismos esquemas Zod de `packages/shared`.
 - **Cambios sin guardar** (`lib/unsaved.ts`): cada formulario se registra con `useFormGuard` / `useUnsavedGuard`; un único diálogo frena enlaces, atrás/adelante, F5 y cierre de diálogos. Las navegaciones por código pasan por `requestLeave`.
 - **App instalable** (`lib/pwa/`, `components/pwa/`): con la sesión iniciada, la consola y el portal enlazan `/manifests/{rol}`, cada uno con su `id`, nombre, inicio y accesos directos. El nombre solo identifica la app: el acceso lo decide la sesión, que es una por navegador. El banner aparece cuando el navegador permite instalar (o con los pasos a mano en iPhone y iPad); al cerrarlo se oculta 30 días por rol y queda «Instalar la app» en el menú de la cuenta.
-- **Sin conexión** (`public/sw.js`): el service worker solo guarda `offline.html` y la muestra si una página no carga. No guarda respuestas de la API.
+- **Sin conexión** (`lib/offline/`, `components/offline/`, `public/sw.js`):
+  - *Estado:* pasa a «Sin conexión» con el evento del navegador, o cuando un pedido falla y `/health` tampoco responde. Vuelve solo: prueba cada 2 a 30 s. Mientras tanto las lecturas se pausan y los datos quedan a la vista.
+  - *Datos:* la caché de TanStack Query se guarda en IndexedDB por usuario, solo con claves permitidas (nunca reportes, administración ni URLs firmadas), hasta 50 tickets y 7 días. Al entrar y al reconectar se precargan la primera página de la bandeja (o de «Mis tickets») y hasta 25 tickets con su conversación. No se cifran: los limitan el vencimiento y el borrado al cerrar sesión.
+  - *Sesión:* se guardan la persona y sus permisos, nunca el token. Un 5xx al renovar no cierra la sesión.
+  - *Páginas:* el service worker guarda el HTML de la consola y el portal (sin datos) con sus archivos. Red primero; si falla, la copia, y si no hay, `offline.html`. Nunca guarda `/api`. En desarrollo no es confiable: probarlo con el build.
+  - *Envíos:* mensajes, notas y tickets nuevos, sin adjuntos, esperan en una cola. Al volver: renovar la sesión → enviar en orden, desde una sola pestaña → pedir todo de nuevo. Con un error de red, 429 o 5xx se reintenta; con otro 4xx (o cinco 5xx) queda «No se pudo enviar» con el motivo, y nunca se descarta solo. La app tiene que estar abierta.
+  - Lo demás queda deshabilitado sin conexión.
 - Bandeja con tabla virtualizada si hay muchos tickets (TanStack Table).
 
 ---
@@ -1085,7 +1091,7 @@ Base: `/api/v1`. JSON. Paginación por cursor: `?limit=25&cursor=<opaque>` → `
 | Método | Ruta | Descripción | Acceso |
 |---|---|---|---|
 | GET | `/tickets` | Bandeja con filtros: `status`, `priority`, `assigneeId` (`me`, `none`), `teamId`, `tag`, `sla` (`warning`, `breached`), `q`, `sort` | según scope |
-| POST | `/tickets` | Crear | cliente, personal |
+| POST | `/tickets` | Crear. `id?` (UUID del cliente): repetirlo devuelve el ticket ya creado; si es de otra persona, 409 `ID_IN_USE` | cliente, personal |
 | GET | `/tickets/:number` | Detalle | según scope |
 | PATCH | `/tickets/:number` | Editar asunto, categoría, prioridad, departamento, equipo | personal |
 | POST | `/tickets/:number/status` | Cambiar estado `{ status, reason? }` | personal; cliente: `resolved` o reabrir |
@@ -1103,7 +1109,7 @@ Base: `/api/v1`. JSON. Paginación por cursor: `?limit=25&cursor=<opaque>` → `
 | Método | Ruta | Descripción | Acceso |
 |---|---|---|---|
 | GET | `/tickets/:number/messages` | Listar (`?after=`, `?before=`); excluye internas para clientes | según scope |
-| POST | `/tickets/:number/messages` | Enviar `{ body, isInternal, attachmentIds[] }` | según scope (`isInternal` solo personal) |
+| POST | `/tickets/:number/messages` | Enviar `{ id?, body, isInternal, attachmentIds[] }`. Repetir el `id` (UUID del cliente) devuelve el mensaje ya guardado, aunque el ticket se haya cerrado | según scope (`isInternal` solo personal) |
 | PATCH | `/messages/:id` | Editar mensaje propio (≤ 5 min) | autor |
 | POST | `/tickets/:number/read` | Marcar como leído hasta un mensaje | según scope |
 

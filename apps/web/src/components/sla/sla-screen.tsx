@@ -12,7 +12,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
-import { NoResults, QueryError } from '@/components/query-state';
+import { NoResults, NotSaved, QueryError } from '@/components/query-state';
 import { RowsSkeleton } from '@/components/skeletons';
 import { PriorityIndicator } from '@/components/tickets/indicators';
 import { Button } from '@/components/ui/button';
@@ -108,7 +108,9 @@ export function SlaScreen() {
             «en riesgo» y al vencer se avisa al asignado y al líder del equipo.
           </p>
         </div>
-        {policies.isPending ? (
+        {policies.isPending && policies.isPaused ? (
+          <NotSaved />
+        ) : policies.isPending ? (
           <RowsSkeleton rows={4} />
         ) : policies.isError ? (
           <QueryError error={policies.error} onRetry={() => void policies.refetch()} />
@@ -238,7 +240,9 @@ export function SlaScreen() {
           Nuevo horario
         </Button>
       </div>
-      {calendars.isPending ? (
+      {calendars.isPending && calendars.isPaused ? (
+        <NotSaved />
+      ) : calendars.isPending ? (
         <section className="rounded-lg bg-surface shadow-ring">
           <RowsSkeleton rows={3} />
         </section>

@@ -8,7 +8,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import { FormError } from '@/components/auth/form-error';
 import { PageHeader } from '@/components/page-header';
-import { QueryError } from '@/components/query-state';
+import { NotSaved, QueryError } from '@/components/query-state';
 import { FormSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Field, Input } from '@/components/ui/field';
@@ -39,7 +39,9 @@ export function SettingsScreen() {
   return (
     <>
       <PageHeader title="Configuración" refresh={[queryKeys.settings]} />
-      {settings.isPending ? (
+      {settings.isPending && settings.isPaused ? (
+        <NotSaved />
+      ) : settings.isPending ? (
         <FormSkeleton sections={[1, 2, 3]} className="max-w-[640px]" />
       ) : settings.isError ? (
         <QueryError error={settings.error} onRetry={() => void settings.refetch()} />

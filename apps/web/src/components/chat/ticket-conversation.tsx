@@ -3,10 +3,12 @@
 import type { Message, TicketDetail } from '@helpdesk/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { WifiOff } from 'lucide-react';
-import { QueryError } from '@/components/query-state';
+import { QueuedMessages } from '@/components/offline/queued';
+import { NotSaved, QueryError } from '@/components/query-state';
 import { MessagesSkeleton } from '@/components/skeletons';
 import { useTimeline } from '@/components/tickets/use-ticket';
 import { useSession } from '@/lib/auth/auth-provider';
+import { useOffline } from '@/lib/offline/connection';
 import { MessageComposer } from './composer';
 import { Conversation, type Perspective, TypingIndicator } from './conversation';
 import { mergeMessages, useMarkRead, useReads, useTicketRoom } from './use-ticket-room';
@@ -23,6 +25,7 @@ export function TicketConversation({
   perspective: Perspective;
 }) {
   const { user } = useSession();
+  const offline = useOffline();
   const queryClient = useQueryClient();
   const timeline = useTimeline(ticket.number);
   const reads = useReads(ticket.number);
@@ -45,25 +48,30 @@ export function TicketConversation({
     >
       <header className="flex items-center justify-between pt-2">
         <h2 className="text-[14px] font-semibold">Conversación</h2>
-        {!connected ? (
+        {!connected && !offline ? (
           <span className="flex items-center gap-1.5 text-[12px] text-ink-3" role="status">
             <WifiOff aria-hidden className="size-3.5" strokeWidth={1.75} />
             Reconectando…
           </span>
         ) : null}
       </header>
-      {timeline.isPending ? (
+      {timeline.isPending && timeline.isPaused ? (
+        <NotSaved />
+      ) : timeline.isPending ? (
         <MessagesSkeleton />
       ) : timeline.isError ? (
         <QueryError error={timeline.error} onRetry={() => void timeline.refetch()} />
       ) : (
-        <Conversation
-          items={timeline.data}
-          perspective={perspective}
-          reads={reads.data}
-          selfId={user?.id}
-          onEdited={(message: Message) => mergeMessages(queryClient, ticket.number, [message])}
-        />
+        <>
+          <Conversation
+            items={timeline.data}
+            perspective={perspective}
+            reads={reads.data}
+            selfId={user?.id}
+            onEdited={(message: Message) => mergeMessages(queryClient, ticket.number, [message])}
+          />
+          <QueuedMessages number={ticket.number} sent={timeline.data} />
+        </>
       )}
       <TypingIndicator typists={visibleTypists} />
       <MessageComposer ticket={ticket} perspective={perspective} />

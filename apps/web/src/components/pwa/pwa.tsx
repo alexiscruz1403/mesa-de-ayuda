@@ -1,8 +1,11 @@
 'use client';
 
 import type { Role } from '@helpdesk/shared';
+import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
+import { savePages } from '@/components/offline/prefetch';
 import { useSession } from '@/lib/auth/auth-provider';
+import { isOffline } from '@/lib/offline/connection';
 import { manifestPath } from '@/lib/pwa/apps';
 import { setInstallRole } from '@/lib/pwa/install';
 import { InstallBanner } from './install-banner';
@@ -15,12 +18,18 @@ export function Pwa() {
 }
 
 function RolePwa({ role }: { role: Role }) {
+  const pathname = usePathname();
   useEffect(() => setInstallRole(role), [role]);
 
   useEffect(() => {
-    // Only for the offline page; without it (or on plain http) everything else works the same.
+    // Only to open without a connection; without it (or on plain http) the rest works the same.
     navigator.serviceWorker?.register('/sw.js').catch(() => undefined);
   }, []);
+
+  // What the person visited opens later without a connection.
+  useEffect(() => {
+    if (!isOffline()) void savePages([pathname]);
+  }, [pathname]);
 
   return (
     <>

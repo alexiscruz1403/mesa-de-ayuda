@@ -6,12 +6,14 @@ import { usePathname } from 'next/navigation';
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { Logo } from '@/components/logo';
 import { NotificationBell } from '@/components/notifications/notification-bell';
+import { OfflineBanner } from '@/components/offline/offline-banner';
 import { Pwa } from '@/components/pwa/pwa';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useSession } from '@/lib/auth/auth-provider';
 import { RequireSession } from '@/lib/auth/require-session';
+import { useOffline } from '@/lib/offline/connection';
 import { usePendingLeave } from '@/lib/unsaved';
 import { cn } from '@/lib/utils';
 import { AccountMenu } from './account-menu';
@@ -175,9 +177,14 @@ function Header({ onOpenMenu }: { onOpenMenu: () => void }) {
   );
 }
 
+/** The inbox and the tickets decide control by control; the other sections can only be read. */
+const worksOffline = (pathname: string) =>
+  pathname === '/app/inbox' || pathname.startsWith('/app/tickets/');
+
 export function ConsoleShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { user } = useSession();
+  const offline = useOffline();
   const [menuOpen, setMenuOpen] = useState(false);
   const groups = user ? navForRole(user.role) : [];
 
@@ -196,12 +203,16 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
       />
       <Header onOpenMenu={() => setMenuOpen(true)} />
       <main id="contenido" className="p-[var(--pad)]">
+        <OfflineBanner className="top-[calc(var(--header-h)+8px)]" />
         <Pwa />
         <RequireSession fallback={<ShellSkeleton pathname={pathname} />}>
-          {/* A new key per page: each one enters with its own fade (DESIGN §9). */}
-          <div key={pathname} className="page-in">
-            {children}
-          </div>
+          {/* Turns off every control inside, and keeps what is written in them. */}
+          <fieldset disabled={offline && !worksOffline(pathname)} className="contents">
+            {/* A new key per page: each one enters with its own fade (DESIGN §9). */}
+            <div key={pathname} className="page-in">
+              {children}
+            </div>
+          </fieldset>
         </RequireSession>
       </main>
     </div>

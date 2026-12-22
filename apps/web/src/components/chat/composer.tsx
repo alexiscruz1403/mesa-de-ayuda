@@ -16,8 +16,11 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/field';
 import { Tooltip } from '@/components/ui/tooltip';
-import { apiFetch } from '@/lib/api-client';
+import { apiFetch, isConnectionError } from '@/lib/api-client';
 import { errorMessage } from '@/lib/errors';
+import { useOffline } from '@/lib/offline/connection';
+import { enqueue, hasQueuedFor } from '@/lib/offline/outbox';
+import { useSendId } from '@/lib/offline/send-id';
 import { queryKeys } from '@/lib/query-keys';
 import { useUnsavedGuard } from '@/lib/unsaved';
 import { cn } from '@/lib/utils';
@@ -50,6 +53,8 @@ export function MessageComposer({
 }) {
   const queryClient = useQueryClient();
   const settings = useSettings();
+  const offline = useOffline();
+  const sendId = useSendId();
   const [mode, setMode] = useState<Mode>('reply');
   const [body, setBody] = useState('');
   const [after, setAfter] = useState<'' | TicketStatus>('');
@@ -57,25 +62,43 @@ export function MessageComposer({
   const textarea = useRef<HTMLTextAreaElement>(null);
   const isNote = mode === 'note';
   const typing = useTypingSignal(ticket.id, isNote);
-  const attachmentsEnabled = settings.data?.attachmentsEnabled ?? false;
+  const attachmentsEnabled = (settings.data?.attachmentsEnabled ?? false) && !offline;
   const isStaff = perspective === 'staff';
 
   const send = useMutation({
-    mutationFn: () =>
-      apiFetch<Message>(`/tickets/${ticket.number}/messages`, {
-        method: 'POST',
-        json: {
-          body,
-          isInternal: isNote,
-          attachmentIds: uploads.ids,
-          ...(isStaff && !isNote && after ? { status: after } : {}),
-        },
-      }),
+    /** Answers the saved message, or null when it stays in the outbox until there is a connection. */
+    mutationFn: async (): Promise<Message | null> => {
+      const payload = {
+        body,
+        isInternal: isNote,
+        attachmentIds: uploads.ids,
+        ...(isStaff && !isNote && after && !offline ? { status: after } : {}),
+      };
+      const id = sendId.idFor(payload);
+      const queue = async () => {
+        await enqueue({ id, kind: 'message', number: ticket.number, payload });
+        return null;
+      };
+      if (offline || hasQueuedFor(ticket.number)) return queue();
+      try {
+        return await apiFetch<Message>(`/tickets/${ticket.number}/messages`, {
+          method: 'POST',
+          json: { ...payload, id },
+        });
+      } catch (error) {
+        // It may have arrived: with the same id, sending it again does not duplicate it.
+        if (isConnectionError(error)) return queue();
+        throw error;
+      }
+    },
     onSuccess: (message) => {
-      mergeMessages(queryClient, ticket.number, [message]);
-      // The status may have moved (new → open, reopen, "Al enviar").
-      void queryClient.invalidateQueries({ queryKey: queryKeys.ticket(ticket.number) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.ticketsAll });
+      sendId.reset();
+      if (message) {
+        mergeMessages(queryClient, ticket.number, [message]);
+        // The status may have moved (new → open, reopen, "Al enviar").
+        void queryClient.invalidateQueries({ queryKey: queryKeys.ticket(ticket.number) });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.ticketsAll });
+      }
       setBody('');
       setAfter('');
       uploads.reset();
@@ -220,6 +243,7 @@ export function MessageComposer({
       <div className="flex flex-wrap items-center gap-2 border-t border-line px-2 py-2">
         <AttachButton
           enabled={attachmentsEnabled}
+          offline={offline}
           full={uploads.items.length >= ATTACHMENTS_PER_MESSAGE}
           onFiles={attach}
         />
@@ -230,6 +254,7 @@ export function MessageComposer({
             variant="ghost"
             size="sm"
             loading={suggest.isPending}
+            disabled={offline}
             title="Escribe un borrador con IA para que lo revises antes de enviarlo"
             onClick={() => suggest.mutate()}
           >
@@ -242,7 +267,8 @@ export function MessageComposer({
             Al enviar:
             <Select
               aria-label="Estado al enviar"
-              value={after}
+              value={offline ? '' : after}
+              disabled={offline}
               onChange={(e) => setAfter(e.target.value as '' | TicketStatus)}
               className="h-[30px] w-auto text-[12.5px]"
             >
@@ -284,10 +310,12 @@ export function MessageComposer({
 
 function AttachButton({
   enabled,
+  offline,
   full,
   onFiles,
 }: {
   enabled: boolean;
+  offline: boolean;
   full: boolean;
   onFiles: (files: File[]) => void;
 }) {
@@ -320,11 +348,13 @@ function AttachButton({
       <Tooltip
         side="top"
         label={
-          !enabled
-            ? 'Los adjuntos no están disponibles'
-            : full
-              ? `Hasta ${ATTACHMENTS_PER_MESSAGE} archivos por mensaje`
-              : 'Adjuntar (imágenes, PDF, txt o zip; hasta 10 MB)'
+          offline
+            ? 'Sin conexión no se pueden adjuntar archivos'
+            : !enabled
+              ? 'Los adjuntos no están disponibles'
+              : full
+                ? `Hasta ${ATTACHMENTS_PER_MESSAGE} archivos por mensaje`
+                : 'Adjuntar (imágenes, PDF, txt o zip; hasta 10 MB)'
         }
       >
         <span>{button}</span>

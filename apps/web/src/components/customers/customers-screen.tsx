@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { PageHeader } from '@/components/page-header';
-import { NoResults, QueryError } from '@/components/query-state';
+import { NoResults, NotSaved, QueryError } from '@/components/query-state';
 import { RowsSkeleton } from '@/components/skeletons';
 import { SearchInput } from '@/components/search-input';
 import { Badge } from '@/components/ui/badge';
@@ -93,7 +93,9 @@ function CustomersTab() {
         />
       </div>
       <section className="overflow-hidden rounded-lg bg-surface shadow-ring">
-        {query.isPending ? (
+        {query.isPending && query.isPaused ? (
+          <NotSaved />
+        ) : query.isPending ? (
           <RowsSkeleton />
         ) : query.isError ? (
           <QueryError error={query.error} onRetry={() => void query.refetch()} />

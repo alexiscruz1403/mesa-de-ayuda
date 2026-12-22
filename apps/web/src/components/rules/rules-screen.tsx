@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
-import { NoResults, QueryError } from '@/components/query-state';
+import { NoResults, NotSaved, QueryError } from '@/components/query-state';
 import { RowsSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { CardList, ListCard } from '@/components/ui/card-list';
@@ -118,7 +118,9 @@ export function RulesScreen() {
             Al crear un ticket se prueban las reglas activas de arriba hacia abajo. Si nada asigna
             un agente, el equipo lo reparte según su estrategia entre los agentes conectados.
           </p>
-          {rules.isPending ? (
+          {rules.isPending && rules.isPaused ? (
+            <NotSaved />
+          ) : rules.isPending ? (
             <RowsSkeleton rows={4} columns={2} rowHeight={90} />
           ) : rules.isError ? (
             <QueryError error={rules.error} onRetry={() => void rules.refetch()} />

@@ -1,4 +1,5 @@
 import { ticketDetailSchema, ticketSummarySchema, viewCountsSchema } from '@helpdesk/shared';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -64,6 +65,27 @@ describe('creating tickets', () => {
       .expect(201);
     expect(second.body.number).toBe(ticket.number + 1);
     expect(await eventTypes(ticket.id)).toEqual(['created']);
+  });
+
+  it('creates one ticket when the same one is sent again, also at once', async () => {
+    const customer = await signedIn(app, 'customer');
+    const other = await signedIn(app, 'customer');
+    const body = {
+      id: randomUUID(),
+      subject: 'Lo cargué sin conexión',
+      description: 'Se envió dos veces porque se cortó la red.',
+    };
+    const create = (auth: string) =>
+      request(app).post(`${api}/tickets`).set('Authorization', auth).send(body);
+    const answers = await Promise.all([create(customer.auth), create(customer.auth)]);
+    answers.push(await create(customer.auth));
+    expect(answers.map((a) => a.status)).toEqual([201, 201, 201]);
+    expect(new Set(answers.map((a) => a.body.id))).toEqual(new Set([body.id]));
+    expect(await db.ticket.count()).toBe(1);
+    expect(await eventTypes(body.id)).toEqual(['created']);
+
+    const stolen = await create(other.auth).expect(409);
+    expect(stolen.body.error.code).toBe('ID_IN_USE');
   });
 
   it('ignores staff-only fields from customers and validates the body', async () => {

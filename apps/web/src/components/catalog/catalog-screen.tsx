@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
-import { NoResults, QueryError } from '@/components/query-state';
+import { NoResults, NotSaved, QueryError } from '@/components/query-state';
 import { RowsSkeleton } from '@/components/skeletons';
 import { TagPill } from '@/components/tickets/indicators';
 import { useCategories, useTags } from '@/components/tickets/use-catalog';
@@ -126,6 +126,7 @@ function CategoriesPanel({ onEdit }: { onEdit: (category: Category) => void }) {
     },
   });
 
+  if (categories.isPending && categories.isPaused) return <NotSaved />;
   if (categories.isPending) return <RowsSkeleton rows={5} />;
   if (categories.isError) {
     return <QueryError error={categories.error} onRetry={() => void categories.refetch()} />;
@@ -297,6 +298,7 @@ function TagsPanel({ onEdit }: { onEdit: (tag: Tag) => void }) {
     onError: (error) => toast.error(errorMessage(error)),
   });
 
+  if (tags.isPending && tags.isPaused) return <NotSaved />;
   if (tags.isPending) return <RowsSkeleton rows={5} />;
   if (tags.isError) return <QueryError error={tags.error} onRetry={() => void tags.refetch()} />;
   if (tags.data.length === 0) {

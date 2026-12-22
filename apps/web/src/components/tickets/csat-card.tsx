@@ -6,12 +6,14 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/field';
 import { apiFetch } from '@/lib/api-client';
+import { useOffline } from '@/lib/offline/connection';
 import { cn } from '@/lib/utils';
 import { CsatStars, csatLabels } from './csat';
 import { useTicketMutation } from './use-ticket';
 
 /** «¿Cómo te atendimos?» (RF-19): once per resolved or closed ticket. */
 export function CsatCard({ ticket }: { ticket: TicketDetail }) {
+  const offline = useOffline();
   const [rating, setRating] = useState(0);
   const [hover, setHover] = useState(0);
   const [comment, setComment] = useState('');
@@ -103,7 +105,11 @@ export function CsatCard({ ticket }: { ticket: TicketDetail }) {
             onChange={(e) => setComment(e.target.value)}
           />
           <div>
-            <Button loading={rate.isPending} onClick={() => rate.mutate(undefined)}>
+            <Button
+              disabled={offline}
+              loading={rate.isPending}
+              onClick={() => rate.mutate(undefined)}
+            >
               {rate.isPending ? 'Enviando…' : 'Enviar calificación'}
             </Button>
           </div>

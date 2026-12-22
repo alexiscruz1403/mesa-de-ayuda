@@ -25,15 +25,18 @@ for (const app of apps) {
   });
 }
 
-test('shows the offline page without network and comes back', async ({ page, context }) => {
+test('shows the offline page for what is not on the device, and comes back', async ({
+  page,
+  context,
+}) => {
   await page.goto('/login');
+  // The first visit registers the service worker, which then takes control of the page.
   await page.getByRole('button', { name: 'Entrar como cliente' }).click();
   await expect(page).toHaveURL(/\/portal\/tickets/);
-  // The first visit registers the service worker, which then takes control of the page.
   await page.waitForFunction('navigator.serviceWorker.controller !== null');
 
   await context.setOffline(true);
-  await page.reload();
+  await page.goto('/login');
   await expect(page.getByRole('heading', { name: 'Sin conexión' })).toBeVisible();
   await context.setOffline(false);
   await expect(page.getByRole('link', { name: 'Mis tickets' })).toBeVisible();
