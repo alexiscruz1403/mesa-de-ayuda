@@ -17,7 +17,7 @@ describe('GET /api/v1/health', () => {
     });
     const res = await request(app).get('/api/v1/health').expect(200);
     const body = healthResponseSchema.parse(res.body);
-    expect(body).toMatchObject({ status: 'ok', db: 'up', version: '0.0.0-test' });
+    expect(body).toMatchObject({ status: 'ok', db: 'up', cache: 'off', version: '0.0.0-test' });
     expect(res.headers['x-request-id']).toBeTruthy();
   });
 

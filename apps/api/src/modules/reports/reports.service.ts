@@ -15,6 +15,7 @@ import {
 } from '@helpdesk/shared';
 import type { Db } from '../../db/prisma';
 import type { Actor } from '../../lib/actor';
+import type { Cache } from '../../lib/cache';
 import {
   type CsatRow,
   type MetricsRow,
@@ -22,6 +23,9 @@ import {
   reportsRepository,
 } from './reports.repository';
 import { toCsv } from '../../lib/csv';
+
+/** Heavy queries over figures that move with every ticket: a short life instead of invalidation. */
+const REPORT_TTL_SECONDS = 60;
 
 const BACKLOG_STATUSES = ticketStatuses.filter((s) => s !== 'resolved' && s !== 'closed');
 
@@ -105,7 +109,23 @@ export class ReportsService {
   /** Zones PostgreSQL knows, checked once each (see `withKnownZone`). */
   private readonly zones = new Map<string, boolean>();
 
-  constructor(private readonly db: Db) {}
+  constructor(
+    private readonly db: Db,
+    private readonly cache: Cache,
+  ) {}
+
+  /** The scope is part of the key, so an agent never gets the numbers of someone else. */
+  private cached<T>(
+    name: string,
+    query: ReportQuery,
+    scope: ReportScope,
+    fresh: boolean,
+    load: () => Promise<T>,
+  ): Promise<T> {
+    const { from, to, tz } = query;
+    const key = `${name}:${JSON.stringify([from, to, tz, scope.teamId ?? null, scope.assigneeId ?? null])}`;
+    return this.cache.wrap('reports', key, load, { ttlSeconds: REPORT_TTL_SECONDS, fresh });
+  }
 
   /**
    * Browsers may report legacy zone names (`America/Buenos_Aires`) that `Intl` accepts but the
@@ -128,8 +148,18 @@ export class ReportsService {
     return { scope: { assigneeId: actor.id }, ownOnly: true };
   }
 
-  async overview(actor: Actor, query: ReportQuery): Promise<ReportOverview> {
+  overview(actor: Actor, query: ReportQuery, fresh = false): Promise<ReportOverview> {
     const { scope, ownOnly } = this.scope(actor, query);
+    return this.cached('overview', query, scope, fresh, () =>
+      this.loadOverview(query, scope, ownOnly),
+    );
+  }
+
+  private async loadOverview(
+    query: ReportQuery,
+    scope: ReportScope,
+    ownOnly: boolean,
+  ): Promise<ReportOverview> {
     const days = daysInRange(query.from, query.to);
     const previous = {
       from: shiftDay(query.from, -days),
@@ -155,7 +185,13 @@ export class ReportsService {
     };
   }
 
-  async ticketsOverTime(query: ReportQuery): Promise<TicketsOverTimePoint[]> {
+  ticketsOverTime(query: ReportQuery, fresh = false): Promise<TicketsOverTimePoint[]> {
+    return this.cached('ticketsOverTime', query, { teamId: query.teamId }, fresh, () =>
+      this.loadTicketsOverTime(query),
+    );
+  }
+
+  private async loadTicketsOverTime(query: ReportQuery): Promise<TicketsOverTimePoint[]> {
     const rows = await reportsRepository.perDay(this.db, query, { teamId: query.teamId });
     return rows.map((row) => ({
       date: row.date,
@@ -167,7 +203,13 @@ export class ReportsService {
     }));
   }
 
-  async agents(query: ReportQuery): Promise<AgentReportRow[]> {
+  agents(query: ReportQuery, fresh = false): Promise<AgentReportRow[]> {
+    return this.cached('agents', query, { teamId: query.teamId }, fresh, () =>
+      this.loadAgents(query),
+    );
+  }
+
+  private async loadAgents(query: ReportQuery): Promise<AgentReportRow[]> {
     const scope = { teamId: query.teamId };
     const [rows, csat] = await Promise.all([
       reportsRepository.agents(this.db, query, scope),
@@ -187,7 +229,11 @@ export class ReportsService {
     }));
   }
 
-  async sla(query: ReportQuery): Promise<SlaReport> {
+  sla(query: ReportQuery, fresh = false): Promise<SlaReport> {
+    return this.cached('sla', query, { teamId: query.teamId }, fresh, () => this.loadSla(query));
+  }
+
+  private async loadSla(query: ReportQuery): Promise<SlaReport> {
     const scope = { teamId: query.teamId };
     const [byPriority, byTeam] = await Promise.all([
       reportsRepository.slaByPriority(this.db, query, scope),

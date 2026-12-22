@@ -1,5 +1,6 @@
 import { type ReportQuery, reportQuerySchema } from '@helpdesk/shared';
 import { type RequestHandler, Router } from 'express';
+import { wantsFresh } from '../../lib/cache';
 import { requireAuth } from '../../middlewares/authenticate';
 import { authorize, staffOnly } from '../../middlewares/authorize';
 import { validate } from '../../middlewares/validate';
@@ -19,16 +20,16 @@ export function reportsRoutes(service: ReportsService, authenticate: RequestHand
   router.use('/reports', authenticate, staffOnly, authorize('reports:read'));
 
   router.get('/reports/overview', query, async (req, res) => {
-    res.json(await service.overview(requireAuth(req), await zone(req)));
+    res.json(await service.overview(requireAuth(req), await zone(req), wantsFresh(req)));
   });
   router.get('/reports/tickets-over-time', global, query, async (req, res) => {
-    res.json(await service.ticketsOverTime(await zone(req)));
+    res.json(await service.ticketsOverTime(await zone(req), wantsFresh(req)));
   });
   router.get('/reports/agents', global, query, async (req, res) => {
-    res.json(await service.agents(await zone(req)));
+    res.json(await service.agents(await zone(req), wantsFresh(req)));
   });
   router.get('/reports/sla', global, query, async (req, res) => {
-    res.json(await service.sla(await zone(req)));
+    res.json(await service.sla(await zone(req), wantsFresh(req)));
   });
   router.get('/reports/export.csv', authorize('reports:export'), query, async (req, res) => {
     const q = await zone(req);

@@ -7,6 +7,7 @@ import { createAiClient } from './lib/ai';
 import { createInboundMail } from './lib/inbound-mail';
 import { createLogger } from './lib/logger';
 import { createMailer } from './lib/mailer';
+import { Cache } from './lib/cache';
 import { EventBus } from './lib/event-bus';
 import { createStorage } from './lib/storage';
 import { startJobs } from './jobs/scheduler';
@@ -33,11 +34,15 @@ async function main(): Promise<void> {
   const inboundMail = createInboundMail(env);
   if (!inboundMail) logger.warn('Inbound email is not configured: no tickets by email');
 
+  if (!env.REDIS_URL) logger.warn('REDIS_URL is empty: reads are not cached');
+  const cache = new Cache(env.REDIS_URL, logger);
+
   const bus = new EventBus(logger);
   let automation: AutomationService | undefined;
   let inbound: InboundService | null = null;
   const app = createApp({
     bus,
+    cache,
     onServices: (services) => {
       automation = services.automation;
       inbound = services.inbound;
@@ -95,6 +100,7 @@ async function main(): Promise<void> {
       .stop()
       .then(() => realtime.close())
       .finally(() => {
+        cache.close();
         void prisma.$disconnect().finally(() => process.exit(0));
       });
     // Do not hang forever on open keep-alive connections.

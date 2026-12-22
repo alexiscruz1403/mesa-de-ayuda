@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { fakerES as faker } from '@faker-js/faker';
 import { parseEnv } from '../config/env';
 import type { Prisma } from '../generated/prisma/client';
+import { Cache, cacheScopes } from '../lib/cache';
 import { hashPassword } from '../lib/password';
 import type { Calendar } from '../modules/sla/business-time';
 import { type PolicyLike, onCreate, stateAt } from '../modules/sla/sla.calc';
@@ -167,10 +168,20 @@ async function main(): Promise<void> {
       { timeout: 120_000, maxWait: 10_000 },
     );
 
+    await dropCache(env.REDIS_URL);
     console.log('Seed loaded. Demo password for every account:', DEMO_PASSWORD);
   } finally {
     await db.$disconnect();
   }
+}
+
+/** Every row has a new id: what a running API cached is no longer valid. */
+async function dropCache(url: string | undefined): Promise<void> {
+  if (!url) return;
+  const cache = new Cache(url);
+  if (await cache.connected()) await cache.invalidate(...cacheScopes);
+  else console.warn('Redis did not answer: restart it if the API shows old data.');
+  cache.close();
 }
 
 // ─── Tickets (stage 2) ────────────────────────────────────────────────────────

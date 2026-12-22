@@ -7,6 +7,7 @@ import {
 import type { Db } from '../../db/prisma';
 import type { Prisma } from '../../generated/prisma/client';
 import type { Actor } from '../../lib/actor';
+import type { Cache } from '../../lib/cache';
 import { ForbiddenError, NotFoundError } from '../../lib/errors';
 
 const include = {
@@ -38,10 +39,17 @@ const sharedOnly = () =>
  * Shared ones are managed by supervisors and admins; own ones only by their owner.
  */
 export class CannedService {
-  constructor(private readonly db: Db) {}
+  constructor(
+    private readonly db: Db,
+    private readonly cache: Cache,
+  ) {}
 
   /** Visible to the actor: shared ones first, then their own, by title. */
-  async list(actor: Actor): Promise<CannedResponse[]> {
+  list(actor: Actor, fresh = false): Promise<CannedResponse[]> {
+    return this.cache.wrap('canned', actor.id, () => this.load(actor), { fresh });
+  }
+
+  private async load(actor: Actor): Promise<CannedResponse[]> {
     const rows = await this.db.cannedResponse.findMany({
       where: { OR: [{ ownerUserId: null }, { ownerUserId: actor.id }] },
       include,
@@ -56,6 +64,7 @@ export class CannedService {
       data: { title: input.title, body: input.body, ownerUserId: input.shared ? null : actor.id },
       include,
     });
+    await this.cache.invalidate('canned');
     return toDto(row);
   }
 
@@ -77,12 +86,14 @@ export class CannedService {
       },
       include,
     });
+    await this.cache.invalidate('canned');
     return toDto(row);
   }
 
   async remove(actor: Actor, id: string): Promise<void> {
     await this.findEditable(actor, id);
     await this.db.cannedResponse.delete({ where: { id } });
+    await this.cache.invalidate('canned');
   }
 
   /** Someone else's own response does not exist for the actor (404, like tickets). */

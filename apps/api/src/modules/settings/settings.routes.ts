@@ -5,8 +5,9 @@ import {
   generalSettingsSchema,
   updateGeneralSettingsSchema,
 } from '@helpdesk/shared';
-import { type RequestHandler, Router } from 'express';
+import { type Request, type RequestHandler, Router } from 'express';
 import type { Db } from '../../db/prisma';
+import { type Cache, wantsFresh } from '../../lib/cache';
 import { BadRequestError } from '../../lib/errors';
 import { authorize } from '../../middlewares/authorize';
 import { validate } from '../../middlewares/validate';
@@ -22,14 +23,20 @@ import {
  */
 export function settingsRoutes(deps: {
   db: Db;
+  cache: Cache;
   attachmentsEnabled: boolean;
   aiAvailable: boolean;
   inboundEmail: string | null;
   authenticate: RequestHandler;
 }): Router {
   const router = Router();
-  router.get('/settings', async (_req, res) => {
-    const settings = await getGeneralSettings(deps.db);
+  const read = (req: Request) =>
+    deps.cache.wrap('settings', 'general', () => getGeneralSettings(deps.db), {
+      fresh: wantsFresh(req),
+    });
+
+  router.get('/settings', async (req, res) => {
+    const settings = await read(req);
     const body: PublicSettings = {
       companyName: settings.companyName.trim() || DEFAULT_COMPANY_NAME,
       attachmentsEnabled: deps.attachmentsEnabled,
@@ -42,8 +49,8 @@ export function settingsRoutes(deps: {
   });
 
   const admin = [deps.authenticate, authorize('settings:manage')];
-  router.get('/settings/general', ...admin, async (_req, res) => {
-    const body: GeneralSettings = await getGeneralSettings(deps.db);
+  router.get('/settings/general', ...admin, async (req, res) => {
+    const body: GeneralSettings = await read(req);
     res.json(body);
   });
   router.patch(
@@ -64,6 +71,7 @@ export function settingsRoutes(deps: {
         ]);
       }
       await saveGeneralSettings(deps.db, input);
+      await deps.cache.invalidate('settings');
       res.json(merged.data);
     },
   );

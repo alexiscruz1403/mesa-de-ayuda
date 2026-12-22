@@ -14,6 +14,8 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(4002),
   DATABASE_URL: z.url(),
   TEST_DATABASE_URL: optional(z.url()),
+  /** Read cache. Without it everything is read from PostgreSQL. */
+  REDIS_URL: optional(z.url()),
   JWT_ACCESS_SECRET: secret('JWT_ACCESS_SECRET'),
   JWT_REFRESH_SECRET: secret('JWT_REFRESH_SECRET'),
   ACCESS_TOKEN_TTL: z.string().default('15m'),
