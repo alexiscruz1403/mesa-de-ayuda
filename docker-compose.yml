@@ -1,5 +1,5 @@
-# Local development PostgreSQL. Same image version as the shared VPS container (portfolio-postgres).
-# Published on 5434 so it does not clash with the other portfolio projects.
+# Local development PostgreSQL and Redis (read cache). Same image versions as on the VPS.
+# Published on 5434 and 6380 so they do not clash with the other portfolio projects.
 # The init script is inline (configs) so it does not depend on Docker Desktop folder sharing.
 name: helpdesk
 
@@ -20,6 +20,18 @@ services:
         target: /docker-entrypoint-initdb.d/01-create-test-db.sql
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U helpdesk_app -d helpdesk_test']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: redis-server --save "" --appendonly no --maxmemory 64mb --maxmemory-policy allkeys-lru
+    ports:
+      - '127.0.0.1:${REDIS_HOST_PORT:-6380}:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
       timeout: 5s
       retries: 10

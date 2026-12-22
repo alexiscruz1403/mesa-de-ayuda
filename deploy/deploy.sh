@@ -45,8 +45,10 @@ app run --rm migrate
 echo "→ Demo data (truncates and reloads)"
 app run --rm migrate pnpm exec prisma db seed
 
-echo "→ API and web"
-app up -d --wait --remove-orphans api web
+echo "→ Redis, API and web"
+app up -d --wait --remove-orphans redis api web
+# The reload gave every row a new id: drop what the previous version cached.
+app exec -T redis redis-cli FLUSHALL >/dev/null
 
 echo "→ Caddy"
 install -m 644 deploy/caddy/soporte.caddy "$PORTFOLIO_DIR/infra/sites/soporte.caddy"
