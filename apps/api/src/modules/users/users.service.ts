@@ -9,6 +9,7 @@ import type {
 } from '@helpdesk/shared';
 import type { Db } from '../../db/prisma';
 import type { Actor } from '../../lib/actor';
+import type { Cache } from '../../lib/cache';
 import { isUniqueViolation } from '../../lib/db-errors';
 import { BadRequestError, ConflictError, NotFoundError } from '../../lib/errors';
 import { toPage } from '../../lib/pagination';
@@ -28,6 +29,7 @@ export class UsersService {
     db: Db,
     private readonly auth: AuthService,
     private readonly presence: PresenceService,
+    private readonly cache: Cache,
   ) {
     this.repo = new UsersRepository(db);
   }
@@ -82,6 +84,8 @@ export class UsersService {
       ...input,
       ...(deactivating && { presence: 'offline' }),
     });
+    // Team members and the owners of canned responses carry the user's name and state.
+    await this.cache.invalidate('organization', 'canned');
     if (deactivating) await this.auth.revokeAllSessions({ id, kind: 'staff' });
     return toUserDto(row);
   }

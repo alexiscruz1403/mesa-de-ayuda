@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useSession } from '@/lib/auth/auth-provider';
 import { RequireSession } from '@/lib/auth/require-session';
+import { usePendingLeave } from '@/lib/unsaved';
 import { cn } from '@/lib/utils';
 import { AccountMenu } from './account-menu';
 import { type NavGroup, isActive, navForRole } from './nav';
@@ -178,6 +179,11 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
   const { user } = useSession();
   const [menuOpen, setMenuOpen] = useState(false);
   const groups = user ? navForRole(user.role) : [];
+
+  // The drawer would cover the form (and its errors) after answering the unsaved changes warning.
+  const leaving = usePendingLeave() !== null;
+  if (leaving && menuOpen) setMenuOpen(false);
+
   return (
     <div className="min-h-dvh nav:pl-[var(--nav-w)]">
       <Rail pathname={pathname} groups={groups} />
@@ -189,7 +195,12 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
       />
       <Header onOpenMenu={() => setMenuOpen(true)} />
       <main id="contenido" className="p-[var(--pad)]">
-        <RequireSession fallback={<ShellSkeleton />}>{children}</RequireSession>
+        <RequireSession fallback={<ShellSkeleton pathname={pathname} />}>
+          {/* A new key per page: each one enters with its own fade (DESIGN §9). */}
+          <div key={pathname} className="page-in">
+            {children}
+          </div>
+        </RequireSession>
       </main>
     </div>
   );

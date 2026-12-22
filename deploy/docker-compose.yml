@@ -10,11 +10,32 @@ services:
     build: { context: .., target: api }
     image: soporte-api:latest
     <<: *api-env
+    environment:
+      REDIS_URL: redis://soporte-redis:6379
+    # Only orders the start: if Redis goes down later, the API keeps reading from PostgreSQL.
+    depends_on: [redis]
     restart: unless-stopped
     mem_limit: 512m
     networks:
+      cache:
       portfolio:
         aliases: [soporte-api]
+
+  # Read cache of this project only: no persistence and no published ports, on its own network out
+  # of reach of the other projects. It starts empty after a restart.
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: redis-server --save "" --appendonly no --maxmemory 64mb --maxmemory-policy allkeys-lru
+    mem_limit: 128m
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      cache:
+        aliases: [soporte-redis]
 
   web:
     build:
@@ -40,5 +61,7 @@ services:
     networks: [portfolio]
 
 networks:
+  cache:
+    internal: true
   portfolio:
     external: true

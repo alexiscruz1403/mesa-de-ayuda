@@ -25,6 +25,8 @@ export type ApiError = z.infer<typeof apiErrorSchema>;
 export const healthResponseSchema = z.object({
   status: z.enum(['ok', 'degraded']),
   db: z.enum(['up', 'down']),
+  /** Redis: optional, so `down` does not degrade the service. */
+  cache: z.enum(['ok', 'down', 'off']),
   uptime: z.number().nonnegative(),
   version: z.string(),
   timestamp: z.iso.datetime(),

@@ -4,6 +4,7 @@ import { type CannedResponse, type TicketDetail, renderCannedResponse } from '@h
 import { MessagesSquare, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { OptionsSkeleton } from '@/components/skeletons';
 import { useCannedResponses } from '@/components/canned/use-canned';
 import { Button } from '@/components/ui/button';
 import { useSession } from '@/lib/auth/auth-provider';
@@ -130,7 +131,9 @@ export function CannedPicker({
             className="max-h-[260px] overflow-y-auto p-1"
           >
             {responses.isPending ? (
-              <li className="px-3 py-2 text-[13px] text-ink-3">Cargando…</li>
+              <li>
+                <OptionsSkeleton />
+              </li>
             ) : items.length === 0 ? (
               <li className="px-3 py-2 text-[13px] text-ink-3">
                 {query ? 'Ninguna respuesta coincide.' : 'Todavía no hay respuestas guardadas.'}

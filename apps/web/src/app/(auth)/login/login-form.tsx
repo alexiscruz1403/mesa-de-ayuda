@@ -149,6 +149,16 @@ export function LoginForm() {
             </Button>
           ))}
         </div>
+        <p className="mt-3 text-[12.5px] text-ink-3">
+          También podés{' '}
+          <Link
+            href="/demo"
+            className="font-medium text-ink-2 underline underline-offset-2 hover:text-ink"
+          >
+            probar el widget de chat
+          </Link>{' '}
+          en un sitio de ejemplo.
+        </p>
       </div>
     </div>
   );

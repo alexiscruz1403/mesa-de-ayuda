@@ -7,7 +7,8 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
-import { NoResults, QueryError, RowsSkeleton } from '@/components/query-state';
+import { NoResults, QueryError } from '@/components/query-state';
+import { RowsSkeleton } from '@/components/skeletons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CardList, ListCard } from '@/components/ui/card-list';
@@ -56,6 +57,7 @@ export function CannedScreen() {
     <>
       <PageHeader
         title="Respuestas predefinidas"
+        refresh={[queryKeys.cannedResponses]}
         actions={
           <Button onClick={() => setEditing({ item: null })}>
             <Plus aria-hidden />

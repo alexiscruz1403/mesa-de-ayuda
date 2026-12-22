@@ -6,7 +6,8 @@ import { Paperclip, Send, WifiOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { FormError } from '@/components/auth/form-error';
 import { MessageBody } from '@/components/chat/message-body';
-import { QueryError, RowsSkeleton } from '@/components/query-state';
+import { QueryError } from '@/components/query-state';
+import { MessagesSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { ApiRequestError, apiRequest } from '@/lib/api-client';
 import { errorMessage } from '@/lib/errors';
@@ -80,7 +81,7 @@ export function WidgetConversationView({ token, onReset }: { token: string; onRe
         {error && !expired ? (
           <QueryError error={error} onRetry={() => void conversation.refetch()} />
         ) : (
-          <RowsSkeleton rows={3} />
+          <MessagesSkeleton />
         )}
       </div>
     );

@@ -13,6 +13,7 @@ import { Dialog } from '@/components/ui/dialog';
 import { apiFetch } from '@/lib/api-client';
 import { applyApiError } from '@/lib/form-errors';
 import { queryKeys } from '@/lib/query-keys';
+import { useFormGuard } from '@/lib/unsaved';
 import {
   type CustomerFormIn,
   type CustomerFormOut,
@@ -51,15 +52,21 @@ export function CustomerDialog({
       void queryClient.invalidateQueries({ queryKey: queryKeys.customersAll });
       void queryClient.invalidateQueries({ queryKey: queryKeys.companiesAll });
       onOpenChange(false);
-      router.push(`/app/customers/${customer.id}`);
     },
     onError: (error) => applyApiError(error, form.setError, customerFields),
+  });
+
+  const leave = useFormGuard(form, {
+    active: open,
+    save: (values) => create.mutateAsync(values),
+    onDiscard: () => onOpenChange(false),
+    saveLabel: 'Crear cliente',
   });
 
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => (next ? onOpenChange(true) : leave(() => onOpenChange(false)))}
       title="Nuevo cliente"
       description="Para registrar consultas por teléfono o email. Si después se registra en el portal, se usa esta misma ficha."
       footer={
@@ -78,7 +85,9 @@ export function CustomerDialog({
         noValidate
         className="flex flex-col gap-4"
         onSubmit={form.handleSubmit((values) => {
-          create.mutate(values);
+          create.mutate(values, {
+            onSuccess: (customer) => router.push(`/app/customers/${customer.id}`),
+          });
         })}
       >
         <CustomerFormFields form={form} autoFocus />

@@ -12,6 +12,7 @@ import { Field, Input } from '@/components/ui/field';
 import { PasswordInput } from '@/components/ui/password-input';
 import { useSession } from '@/lib/auth/auth-provider';
 import { applyApiError } from '@/lib/form-errors';
+import { useFormGuard } from '@/lib/unsaved';
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -22,6 +23,8 @@ export default function RegisterPage() {
     defaultValues: { fullName: '', email: '', password: '' },
   });
   const { errors, isSubmitting } = form.formState;
+
+  useFormGuard(form, {});
 
   async function onSubmit(values: RegisterInput) {
     setFormError(null);

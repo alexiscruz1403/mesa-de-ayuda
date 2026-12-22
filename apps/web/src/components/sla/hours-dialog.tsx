@@ -20,6 +20,7 @@ import { ApiRequestError, apiFetch } from '@/lib/api-client';
 import { errorMessage } from '@/lib/errors';
 import { formatClock, parseClock, weekDayLabels, weekDayOrder } from '@/lib/labels';
 import { queryKeys } from '@/lib/query-keys';
+import { useUnsavedGuard } from '@/lib/unsaved';
 
 type Range = { start: string; end: string };
 type Week = Record<number, Range[]>;
@@ -119,6 +120,10 @@ export function HoursDialog({
     }
   }, []);
 
+  // What the form had when it opened, to know whether there is something to lose.
+  const [baseline, setBaseline] = useState('');
+  const snapshot = JSON.stringify([name, timezone, week, holidays]);
+
   // Fill the form each time it opens (adjusting state while rendering, not in an effect).
   const [openedFor, setOpenedFor] = useState<{ open: boolean; hours: BusinessHours | null }>({
     open: false,
@@ -126,14 +131,21 @@ export function HoursDialog({
   });
   if (open && (!openedFor.open || openedFor.hours !== hours)) {
     setOpenedFor({ open, hours });
-    setName(hours?.name ?? 'Lunes a viernes de 9 a 18');
-    setTimezone(hours?.timezone ?? DEFAULT_ZONE);
-    setWeek(
-      hours
+    const first = {
+      name: hours?.name ?? 'Lunes a viernes de 9 a 18',
+      timezone: hours?.timezone ?? DEFAULT_ZONE,
+      week: (hours
         ? toWeek(hours.slots)
-        : Object.fromEntries([1, 2, 3, 4, 5].map((d) => [d, [{ start: '09:00', end: '18:00' }]])),
-    );
-    setHolidays(hours?.holidays ?? []);
+        : Object.fromEntries(
+            [1, 2, 3, 4, 5].map((d) => [d, [{ start: '09:00', end: '18:00' }]]),
+          )) as Week,
+      holidays: hours?.holidays ?? [],
+    };
+    setName(first.name);
+    setTimezone(first.timezone);
+    setWeek(first.week);
+    setHolidays(first.holidays);
+    setBaseline(JSON.stringify(Object.values(first)));
     setError(null);
   } else if (!open && openedFor.open) {
     setOpenedFor({ open, hours });
@@ -156,23 +168,44 @@ export function HoursDialog({
       ),
   });
 
-  const submit = () => {
-    if (name.trim().length < 2) return setError('Poné un nombre de al menos 2 caracteres.');
-    if (!isValidTimeZone(timezone)) return setError('Elegí una zona horaria de la lista.');
+  /** The values to send, or null after showing what is wrong. */
+  const validate = (): SaveBusinessHoursInput | null => {
+    const fail = (message: string) => {
+      setError(message);
+      return null;
+    };
+    if (name.trim().length < 2) return fail('Poné un nombre de al menos 2 caracteres.');
+    if (!isValidTimeZone(timezone)) return fail('Elegí una zona horaria de la lista.');
     const result = toSlots(week);
-    if ('error' in result) return setError(result.error);
+    if ('error' in result) return fail(result.error);
     const days = toHolidays(holidays);
-    if ('error' in days) return setError(days.error);
+    if ('error' in days) return fail(days.error);
     setError(null);
-    save.mutate({ name: name.trim(), timezone, slots: result.slots, holidays: days.holidays });
+    return { name: name.trim(), timezone, slots: result.slots, holidays: days.holidays };
   };
+  const submit = () => {
+    const values = validate();
+    if (values) save.mutate(values);
+  };
+  const leave = useUnsavedGuard({
+    dirty: open && snapshot !== baseline,
+    onSave: async () => {
+      const values = validate();
+      if (!values) return false;
+      return save.mutateAsync(values).then(
+        () => true,
+        () => false,
+      );
+    },
+    onDiscard: () => onOpenChange(false),
+  });
 
   const setRanges = (day: number, ranges: Range[]) => setWeek((w) => ({ ...w, [day]: ranges }));
 
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => (next ? onOpenChange(true) : leave(() => onOpenChange(false)))}
       title={hours ? 'Editar horario laboral' : 'Nuevo horario laboral'}
       description="El SLA solo corre dentro de estas franjas, en la zona horaria elegida."
       footer={

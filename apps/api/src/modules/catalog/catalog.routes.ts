@@ -9,6 +9,7 @@ import {
   updateTagSchema,
 } from '@helpdesk/shared';
 import { type RequestHandler, Router } from 'express';
+import { wantsFresh } from '../../lib/cache';
 import { idParamsSchema } from '../../lib/params';
 import { requireAuth } from '../../middlewares/authenticate';
 import { authorize, staffOnly } from '../../middlewares/authorize';
@@ -23,7 +24,7 @@ export function catalogRoutes(service: CatalogService, authenticate: RequestHand
   const byId = validate({ params: idParamsSchema });
 
   router.get('/categories', authenticate, (async (req, res) => {
-    res.json(await service.listCategories(requireAuth(req)));
+    res.json(await service.listCategories(requireAuth(req), wantsFresh(req)));
   }) as RequestHandler);
   router.post(
     '/categories',
@@ -56,8 +57,8 @@ export function catalogRoutes(service: CatalogService, authenticate: RequestHand
   );
 
   router.use('/tags', authenticate, staffOnly);
-  router.get('/tags', async (_req, res) => {
-    res.json(await service.listTags());
+  router.get('/tags', async (req, res) => {
+    res.json(await service.listTags(wantsFresh(req)));
   });
   router.post(
     '/tags',

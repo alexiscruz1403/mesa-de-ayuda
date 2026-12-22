@@ -83,5 +83,7 @@ test('a visitor chats from the widget of another site and gets the reply live', 
   await expect(chat.getByText(reply)).toBeVisible();
   await chat.getByLabel('Mensaje').fill('¡Perfecto, gracias!');
   await chat.getByRole('button', { name: 'Enviar' }).click();
-  await expect(agent.getByText('¡Perfecto, gracias!')).toBeVisible();
+  await expect(
+    agent.getByRole('region', { name: 'Conversación' }).getByText('¡Perfecto, gracias!'),
+  ).toBeVisible();
 });

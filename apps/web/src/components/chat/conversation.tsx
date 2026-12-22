@@ -18,6 +18,7 @@ import { apiFetch } from '@/lib/api-client';
 import { errorMessage } from '@/lib/errors';
 import { formatDay, formatTime } from '@/lib/labels';
 import { useNow } from '@/lib/use-now';
+import { useUnsavedGuard } from '@/lib/unsaved';
 import { cn } from '@/lib/utils';
 import { AttachmentList } from './attachments';
 import { MessageBody } from './message-body';
@@ -212,6 +213,7 @@ function EditForm({
   onEdited: (message: Message) => void;
 }) {
   const [body, setBody] = useState(message.body);
+  useUnsavedGuard({ dirty: body !== message.body, onDiscard: onDone });
   const save = useMutation({
     mutationFn: () =>
       apiFetch<Message>(`/messages/${message.id}`, { method: 'PATCH', json: { body } }),

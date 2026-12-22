@@ -20,6 +20,7 @@ import { apiFetch } from '@/lib/api-client';
 import { useSession } from '@/lib/auth/auth-provider';
 import { applyApiError } from '@/lib/form-errors';
 import { queryKeys } from '@/lib/query-keys';
+import { useFormGuard } from '@/lib/unsaved';
 import { previewContext } from './use-canned';
 
 type In = z.input<typeof createCannedResponseSchema>;
@@ -87,10 +88,16 @@ export function CannedDialog({
   const { ref: registerBodyRef, ...bodyField } = form.register('body');
   const preview = renderCannedResponse(body, previewContext(user?.fullName ?? 'Vos'));
 
+  const leave = useFormGuard(form, {
+    active: open,
+    save: (values) => save.mutateAsync(values),
+    onDiscard: () => onOpenChange(false),
+  });
+
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => (next ? onOpenChange(true) : leave(() => onOpenChange(false)))}
       size="lg"
       title={response ? 'Editar respuesta' : 'Nueva respuesta'}
       footer={

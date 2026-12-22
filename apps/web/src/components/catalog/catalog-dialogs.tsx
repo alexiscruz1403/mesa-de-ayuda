@@ -21,6 +21,7 @@ import { Field, Input, Select } from '@/components/ui/field';
 import { apiFetch } from '@/lib/api-client';
 import { applyApiError } from '@/lib/form-errors';
 import { queryKeys } from '@/lib/query-keys';
+import { useFormGuard } from '@/lib/unsaved';
 import { cn } from '@/lib/utils';
 
 type CategoryIn = z.input<typeof createCategorySchema>;
@@ -68,10 +69,16 @@ export function CategoryDialog({
     onError: (error) => applyApiError(error, form.setError, ['name', 'defaultDepartmentId']),
   });
 
+  const leave = useFormGuard(form, {
+    active: open,
+    save: (values) => save.mutateAsync(values),
+    onDiscard: () => onOpenChange(false),
+  });
+
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => (next ? onOpenChange(true) : leave(() => onOpenChange(false)))}
       title={category ? 'Editar categoría' : 'Nueva categoría'}
       footer={
         <>
@@ -165,10 +172,16 @@ export function TagDialog({
     onError: (error) => applyApiError(error, form.setError, ['name', 'color']),
   });
 
+  const leave = useFormGuard(form, {
+    active: open,
+    save: (values) => save.mutateAsync(values),
+    onDiscard: () => onOpenChange(false),
+  });
+
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => (next ? onOpenChange(true) : leave(() => onOpenChange(false)))}
       title={tag ? 'Editar etiqueta' : 'Nueva etiqueta'}
       footer={
         <>

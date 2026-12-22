@@ -16,6 +16,7 @@ import { presenceDot, presenceLabels } from '@/components/shell/account-menu';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/field';
+import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 import { apiFetch } from '@/lib/api-client';
 import { useSession } from '@/lib/auth/auth-provider';
 import { errorMessage } from '@/lib/errors';
@@ -204,22 +205,26 @@ export function TeamCard({ team }: { team: Team }) {
                 if (candidate) addMember.mutate({ userId: candidate, isLead: false });
               }}
             >
-              <Select
-                aria-label="Usuario a agregar"
-                className="h-[34px] max-w-[320px]"
-                value={candidate}
-                autoFocus
-                onChange={(e) => setCandidate(e.target.value)}
-              >
-                <option value="">
-                  {staff.isPending ? 'Cargando usuarios…' : 'Elegí un usuario'}
-                </option>
-                {candidates.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.fullName} · {roleLabels[u.role]}
-                  </option>
-                ))}
-              </Select>
+              {staff.isPending ? (
+                <SkeletonGroup className="w-full max-w-[320px]">
+                  <Skeleton className="h-[34px]" />
+                </SkeletonGroup>
+              ) : (
+                <Select
+                  aria-label="Usuario a agregar"
+                  className="h-[34px] max-w-[320px]"
+                  value={candidate}
+                  autoFocus
+                  onChange={(e) => setCandidate(e.target.value)}
+                >
+                  <option value="">Elegí un usuario</option>
+                  {candidates.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.fullName} · {roleLabels[u.role]}
+                    </option>
+                  ))}
+                </Select>
+              )}
               <Button type="submit" disabled={!candidate} loading={addMember.isPending}>
                 {addMember.isPending ? 'Agregando…' : 'Agregar'}
               </Button>

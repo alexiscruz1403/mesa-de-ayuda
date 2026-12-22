@@ -25,9 +25,16 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U helpdesk_app -d helpdesk_test"
           --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7.4-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       DATABASE_URL: postgresql://helpdesk_app:password@localhost:5432/helpdesk_test
       TEST_DATABASE_URL: postgresql://helpdesk_app:password@localhost:5432/helpdesk_test
+      REDIS_URL_TEST: redis://localhost:6379/1
       TURBO_TELEMETRY_DISABLED: '1'
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
@@ -62,8 +69,15 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U helpdesk_app -d helpdesk"
           --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7.4-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       DATABASE_URL: postgresql://helpdesk_app:password@localhost:5432/helpdesk
+      REDIS_URL: redis://localhost:6379
       PORT: '4002'
       WEB_ORIGIN: http://localhost:3002
       API_URL: http://localhost:4002

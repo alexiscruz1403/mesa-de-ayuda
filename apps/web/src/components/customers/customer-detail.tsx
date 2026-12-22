@@ -11,16 +11,19 @@ import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { FormError } from '@/components/auth/form-error';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { QueryError, RowsSkeleton } from '@/components/query-state';
+import { QueryError } from '@/components/query-state';
+import { FormSkeleton } from '@/components/skeletons';
 import { CustomerTickets } from '@/components/tickets/customer-tickets';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { RefreshButton } from '@/components/ui/refresh-button';
 import { apiFetch } from '@/lib/api-client';
 import { useSession } from '@/lib/auth/auth-provider';
 import { errorMessage } from '@/lib/errors';
 import { applyApiError } from '@/lib/form-errors';
 import { formatDate } from '@/lib/labels';
 import { queryKeys } from '@/lib/query-keys';
+import { useFormGuard } from '@/lib/unsaved';
 import {
   type CustomerFormIn,
   type CustomerFormOut,
@@ -47,17 +50,20 @@ export function CustomerDetail({ id }: { id: string }) {
 
   return (
     <div className="mx-auto max-w-[880px]">
-      <Link
-        href="/app/customers"
-        className="mb-3 inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink"
-      >
-        <ArrowLeft aria-hidden className="size-3.5" strokeWidth={1.75} />
-        Clientes
-      </Link>
+      <div className="mb-2 flex items-center gap-1">
+        <Link
+          href="/app/customers"
+          className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink"
+        >
+          <ArrowLeft aria-hidden className="size-3.5" strokeWidth={1.75} />
+          Clientes
+        </Link>
+        <RefreshButton
+          keys={[queryKeys.customer(id), queryKeys.ticketsAll, queryKeys.companiesAll]}
+        />
+      </div>
       {query.isPending ? (
-        <div className="rounded-lg bg-surface shadow-ring">
-          <RowsSkeleton rows={5} />
-        </div>
+        <FormSkeleton title sections={[5]} />
       ) : query.isError ? (
         <div className="rounded-lg bg-surface shadow-ring">
           <QueryError error={query.error} onRetry={() => void query.refetch()} />
@@ -79,8 +85,9 @@ function CustomerCard({ customer }: { customer: Customer }) {
     defaultValues: toForm(customer),
   });
 
+  // Newer data from the server never replaces what the person is editing.
   useEffect(() => {
-    form.reset(toForm(customer));
+    form.reset(toForm(customer), { keepDirty: true, keepDirtyValues: true });
   }, [customer, form]);
 
   const save = useMutation({
@@ -88,12 +95,15 @@ function CustomerCard({ customer }: { customer: Customer }) {
       apiFetch<Customer>(`/customers/${customer.id}`, { method: 'PATCH', json: values }),
     onSuccess: (updated) => {
       toast.success('Guardamos los cambios');
+      form.reset(toForm(updated));
       queryClient.setQueryData(queryKeys.customer(customer.id), updated);
       void queryClient.invalidateQueries({ queryKey: queryKeys.customersAll });
       void queryClient.invalidateQueries({ queryKey: queryKeys.companiesAll });
     },
     onError: (error) => applyApiError(error, form.setError, customerFields),
   });
+
+  useFormGuard(form, { save: (values) => save.mutateAsync(values) });
 
   const remove = useMutation({
     mutationFn: () => apiFetch(`/customers/${customer.id}`, { method: 'DELETE' }),

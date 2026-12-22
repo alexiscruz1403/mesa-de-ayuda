@@ -20,6 +20,7 @@ import { apiFetch } from '@/lib/api-client';
 import { applyApiError } from '@/lib/form-errors';
 import { strategyLabels } from '@/lib/labels';
 import { queryKeys } from '@/lib/query-keys';
+import { useFormGuard } from '@/lib/unsaved';
 
 const schema = z.object({
   name: z
@@ -65,10 +66,17 @@ export function TeamDialog({
     onError: (error) => applyApiError(error, form.setError, ['name', 'assignStrategy']),
   });
 
+  const leave = useFormGuard(form, {
+    active: open,
+    save: (values) => create.mutateAsync(values),
+    onDiscard: () => onOpenChange(false),
+    saveLabel: 'Crear equipo',
+  });
+
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => (next ? onOpenChange(true) : leave(() => onOpenChange(false)))}
       title="Nuevo equipo"
       description={`En ${department.name}.`}
       footer={

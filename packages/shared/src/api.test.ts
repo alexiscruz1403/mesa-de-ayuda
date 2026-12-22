@@ -20,6 +20,7 @@ describe('healthResponseSchema', () => {
     const result = healthResponseSchema.safeParse({
       status: 'ok',
       db: 'up',
+      cache: 'ok',
       uptime: 12.5,
       version: '0.0.0',
       timestamp: new Date().toISOString(),

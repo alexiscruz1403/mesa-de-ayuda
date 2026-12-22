@@ -16,6 +16,7 @@ import { useSession } from '@/lib/auth/auth-provider';
 import { applyApiError } from '@/lib/form-errors';
 import { roleLabels } from '@/lib/labels';
 import { queryKeys } from '@/lib/query-keys';
+import { useFormGuard } from '@/lib/unsaved';
 
 const schema = z.object({
   fullName: fullNameSchema,
@@ -58,12 +59,18 @@ export function EditUserDialog({ user, onClose }: { user: User | null; onClose: 
       applyApiError(error, form.setError, ['fullName', 'role', 'maxActiveTickets']),
   });
 
+  const leave = useFormGuard(form, {
+    active: user !== null,
+    save: (values) => save.mutateAsync(values),
+    onDiscard: onClose,
+  });
+
   const isMe = user?.id === me?.id;
 
   return (
     <Dialog
       open={user !== null}
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => !open && leave(onClose)}
       title="Editar usuario"
       description={user?.email}
       footer={

@@ -7,7 +7,8 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
-import { NoResults, QueryError, RowsSkeleton } from '@/components/query-state';
+import { NoResults, QueryError } from '@/components/query-state';
+import { RowsSkeleton } from '@/components/skeletons';
 import { FilterSelect, SearchInput } from '@/components/search-input';
 import { initials } from '@/components/shell/account-menu';
 import { Badge } from '@/components/ui/badge';
@@ -74,6 +75,7 @@ export function UsersScreen() {
     <>
       <PageHeader
         title="Usuarios"
+        refresh={[queryKeys.usersAll]}
         actions={
           canManage ? (
             <Button onClick={() => setInviteOpen(true)}>

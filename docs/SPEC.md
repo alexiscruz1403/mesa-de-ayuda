@@ -206,6 +206,8 @@ Plataforma de soporte tipo "helpdesk" (inspirada en Zendesk/Freshdesk, a escala 
 | RNF-19 | Despliegue | Despliegue en la VPS compartida por los tres proyectos (Caddy y PostgreSQL compartidos en Docker; web y API del proyecto en sus propios contenedores, igual que gastronómico y boletería). En desarrollo, PostgreSQL en Docker con el `docker-compose.yml` del proyecto. Imágenes y archivos en el bucket R2 compartido, bajo el prefijo `soporte/`. |
 | RNF-20 | Documentación | README en inglés con capturas, diagrama de arquitectura, credenciales demo por rol y documentación OpenAPI (Swagger UI). |
 | RNF-21 | Privacidad | A la IA no se le envían nombre, email ni empresa del cliente, ni notas internas; los emails y números largos del texto se enmascaran. |
+| RNF-22 | Rendimiento | Caché de lectura en un Redis propio de la VPS para lo que se pide seguido y cambia poco (sección 5.3.1). Es opcional: sin Redis o con Redis caído, la app sigue leyendo de PostgreSQL. |
+| RNF-23 | Usabilidad | Ningún formulario con cambios sin guardar se pierde sin aviso, y toda pantalla con datos que cambian tiene un botón para actualizarlos (DESIGN §8). |
 
 ---
 
@@ -756,6 +758,7 @@ flowchart LR
             A[Express API REST]
             S[Socket.IO]
             J[Jobs node-cron<br/>SLA, cola, auto-cierre]
+            C[(Redis<br/>caché de lectura)]
         end
         DB[(portfolio-postgres<br/>contenedor compartido<br/>base helpdesk)]
     end
@@ -769,6 +772,7 @@ flowchart LR
     X -- "/socket.io/* (upgrade)" --> S
     B -- PUT/GET URL firmada --> R2
     A --> DB
+    A --> C
     S --> DB
     J --> DB
     A --> R2
@@ -778,7 +782,7 @@ flowchart LR
     J --> S
 ```
 
-- **Un solo proceso Node** en el backend: Express, Socket.IO y los jobs comparten el `http.Server` y los servicios. Suficiente para el portfolio; si se escala a varias instancias se agrega Redis (`@socket.io/redis-adapter`) y se mueven los jobs a BullMQ.
+- **Un solo proceso Node** en el backend: Express, Socket.IO y los jobs comparten el `http.Server` y los servicios. Suficiente para el portfolio; si se escala a varias instancias se conecta Socket.IO al Redis de la caché (`@socket.io/redis-adapter`) y se mueven los jobs a BullMQ.
 - **Un solo origen:** Caddy sirve el frontend y el backend bajo el mismo subdominio (`/` → Next.js, `/api` y `/socket.io` → Express), así la cookie del refresh token es de primera parte y no hace falta CORS en producción.
 - **WebSocket por el mismo proxy:** Caddy reenvía `/socket.io/*` al backend; `reverse_proxy` soporta WebSocket sin configuración extra. El socket se autentica con el access token en `handshake.auth.token`.
 - **Adjuntos fuera del servidor:** el backend genera una URL firmada de subida; el navegador sube directo a R2. El servidor no maneja los bytes del archivo, lo que ahorra disco y ancho de banda de la VPS.
@@ -894,6 +898,23 @@ apps/api/src/
 { "error": { "code": "TICKET_NOT_FOUND", "message": "Ticket no encontrado", "details": [] } }
 ```
 
+#### 5.3.1 Caché de lectura (Redis)
+
+`src/lib/cache.ts` guarda respuestas ya armadas en Redis. Cada **ámbito** se invalida entero:
+
+| Ámbito | Qué guarda | Duración | Se invalida con |
+|---|---|---|---|
+| `settings` | `GET /settings` y `/settings/general` | 5 min | `PATCH /settings` |
+| `catalog` | Categorías y etiquetas (incluyen conteos de tickets) | 5 min | Sus escrituras, las de departamentos y los eventos de tickets |
+| `organization` | Departamentos y equipos | 5 min | Sus escrituras, cambios de usuarios y de presencia |
+| `canned` | Respuestas predefinidas, por usuario | 5 min | Sus escrituras y cambios de usuarios |
+| `reports` | Dashboard, por alcance y filtros | 60 s | Solo la duración |
+
+- **No se guardan** tickets, mensajes, notificaciones ni sesiones. Los servicios internos (SLA, asignación) leen siempre de la base.
+- **Permisos:** la clave incluye el alcance de quien pide; un agente nunca recibe las métricas globales.
+- **Redis nunca bloquea:** cada comando tiene 250 ms de límite; sin `REDIS_URL` o con Redis caído se lee de PostgreSQL. `/health` informa `cache: ok | down | off` y no falla por eso.
+- **Datos frescos:** `Cache-Control: no-cache` en el pedido (botón «Actualizar») saltea lo guardado y lo reemplaza.
+
 ### 5.4 Tiempo real (Socket.IO)
 
 **Salas**
@@ -1005,6 +1026,7 @@ apps/web/src/
 - **Server state con TanStack Query**; los eventos del socket actualizan la caché (`queryClient.setQueryData`) en vez de recargar.
 - Componentes de cliente para todo lo interactivo (bandeja, chat); Server Components solo para páginas estáticas o el layout.
 - Formularios con React Hook Form + los mismos esquemas Zod de `packages/shared`.
+- **Cambios sin guardar** (`lib/unsaved.ts`): cada formulario se registra con `useFormGuard` / `useUnsavedGuard`; un único diálogo frena enlaces, atrás/adelante, F5 y cierre de diálogos. Las navegaciones por código pasan por `requestLeave`.
 - Bandeja con tabla virtualizada si hay muchos tickets (TanStack Table).
 
 ---
@@ -1147,7 +1169,7 @@ Base: `/api/v1`. JSON. Paginación por cursor: `?limit=25&cursor=<opaque>` → `
 | GET | `/settings` | Configuración pública (nombre, logo, funciones disponibles) | Público |
 | GET | `/settings/general` | Nombre de la empresa, días de auto-cierre, ventana de reapertura, escalamiento de urgentes, widget e IA | admin |
 | PATCH | `/settings` | Editar cualquiera de esos campos (la ventana no puede superar el auto-cierre) | admin |
-| GET | `/health` | Estado del servicio y de la DB | Público |
+| GET | `/health` | Estado del servicio, de la DB y de la caché | Público |
 | GET | `/docs` | Swagger UI | Público (o solo en dev) |
 
 ---
@@ -1179,6 +1201,7 @@ Base: `/api/v1`. JSON. Paginación por cursor: `?limit=25&cursor=<opaque>` → `
 | Validación | **Zod** | Compartida con el front. |
 | Auth | **jsonwebtoken**, **argon2** (o `bcrypt`), **cookie-parser** | |
 | Tiempo real | **Socket.IO** | Salas, reconexión, ack. |
+| Caché | **Redis** + **ioredis** | Lecturas frecuentes (sección 5.3.1); opcional. |
 | Jobs | **node-cron** | SLA, cola, auto-cierre. (Escalado: BullMQ + Redis.) |
 | Archivos | **@aws-sdk/client-s3** + **@aws-sdk/s3-request-presigner** | R2 es compatible con S3. |
 | Email | **Resend** (+ React Email para plantillas) | Plan gratuito suficiente. |
@@ -1216,6 +1239,7 @@ internet ─ 80/443 ─ │ portfolio-caddy ─┬─ soporte-web:3000          
 | Servidor | **VPS** Ubuntu 24.04 (2 vCPU / 4 GB alcanza para los tres proyectos) | Usuario `deploy` sin root, acceso SSH por clave, firewall `ufw` (22, 80, 443). |
 | Reverse proxy + HTTPS | **Caddy** compartido (`portfolio-caddy`) | HTTPS automático por HTTP-01 (DNS A de `soporte.alexis-cruz.website` directo a la VPS, sin proxy de Cloudflare). El bloque del proyecto vive en `deploy/caddy/soporte.caddy` y el deploy lo copia a `~/portfolio/infra/sites/`: `/api/*` y `/socket.io*` → `soporte-api:4000`, el resto → `soporte-web:3000`. |
 | Aplicación | **Docker Compose** (proyecto `soporte`, `deploy/docker-compose.yml` + `Dockerfile` en la raíz) | Imágenes `api` (Express + Socket.IO + jobs), `web` (Next.js `output: 'standalone'`) y `migrate` (Prisma CLI, perfil `tools`). Contenedores en la red `portfolio` con alias `soporte-api` y `soporte-web`, `restart: unless-stopped`, `mem_limit: 512m` y `HEALTHCHECK`. No publican puertos en el host: solo Caddy los alcanza. La API corre en **una sola instancia** (Socket.IO y los jobs de `node-cron` no necesitan coordinación entre instancias). |
+| Caché | **Redis 7.4** propio (`soporte-redis`) | Servicio `redis` del Compose del proyecto, en la red interna `cache` que solo comparte con `api`: sin puertos, sin persistencia y con 64 MB (`allkeys-lru`). No forma parte de la infraestructura compartida. |
 | Base de datos | **PostgreSQL 17.6 compartido** (`portfolio-postgres`) | Puerto publicado solo en `127.0.0.1:5432`. Una base y un usuario por proyecto: `helpdesk` / `helpdesk_app`, dueño de su base y del schema `public`, sin acceso a las otras. Los crea `deploy/bootstrap-project-db.sh` (copiado de gastronómico) en el primer deploy, generando la contraseña sin mostrarla. La API se conecta por la red interna: `postgresql://helpdesk_app:…@portfolio-postgres:5432/helpdesk`. Migraciones con `prisma migrate deploy` en el contenedor `migrate`. |
 | Backups | `deploy/backup.sh` | `pg_dump` diario de `helpdesk` → R2 `backups/soporte/` (aws CLI en contenedor), retención de 7 días. Cron del usuario `deploy`: `45 4 * * * bash $HOME/apps/soporte/deploy/backup.sh >> $HOME/logs/backup-soporte.log 2>&1`. |
 | Imágenes y archivos | **Cloudflare R2** (bucket compartido) | Prefijo `soporte/`, ver sección 5.1.1. |
@@ -1243,7 +1267,7 @@ curl https://soporte.alexis-cruz.website/api/v1/health
 
 El repo es privado: el checkout de `~/apps/soporte` necesita acceso de lectura a GitHub desde la VPS para el `git clone` y los `git fetch` de cada deploy (las mismas credenciales que usan los otros proyectos, o una *deploy key* de solo lectura y la URL `git@github.com:…`).
 
-**`deploy/deploy.sh`:** verificar infraestructura compartida (red `portfolio`, `portfolio-postgres` y `portfolio-caddy` corriendo) → `bootstrap-project-db.sh helpdesk helpdesk_app ~/portfolio/soporte/api.env DATABASE_URL` → generar secretos faltantes en `api.env` → `app.sh --profile tools build` → `app.sh run --rm migrate` → `app.sh up -d --wait --remove-orphans api web` → copiar `soporte.caddy` a `~/portfolio/infra/sites/` y `caddy reload` → `docker image prune -f`. `deploy/app.sh` es `docker compose -f deploy/docker-compose.yml` con `PORTFOLIO_DIR` ya definido (ej.: `bash deploy/app.sh logs -f api`).
+**`deploy/deploy.sh`:** verificar infraestructura compartida (red `portfolio`, `portfolio-postgres` y `portfolio-caddy` corriendo) → `bootstrap-project-db.sh helpdesk helpdesk_app ~/portfolio/soporte/api.env DATABASE_URL` → generar secretos faltantes en `api.env` → `app.sh --profile tools build` → `app.sh run --rm migrate` → `app.sh up -d --wait --remove-orphans redis api web` → vaciar la caché (el seed cambia todos los ids) → copiar `soporte.caddy` a `~/portfolio/infra/sites/` y `caddy reload` → `docker image prune -f`. `deploy/app.sh` es `docker compose -f deploy/docker-compose.yml` con `PORTFOLIO_DIR` ya definido (ej.: `bash deploy/app.sh logs -f api`).
 
 **Deploys siguientes (GitHub Actions).** Job `deploy` dentro de `.github/workflows/ci.yml`, con `needs: ci`, solo en push a `main` y si `vars.DEPLOY_ENABLED == 'true'`. Corre en el environment `production` con `concurrency: deploy-production`. Por SSH (`appleboy/ssh-action@v1`) entra a la VPS, actualiza el checkout (`git fetch --prune origin main` + `git reset --hard origin/main`) y ejecuta `bash deploy/deploy.sh`; después hace un healthcheck contra `${PUBLIC_URL}/api/v1/health` (hasta 20 intentos). Configuración del environment `production` en GitHub:
 
@@ -1260,7 +1284,7 @@ Las imágenes se construyen en la VPS: evitar pushear a `main` de dos proyectos 
 
 **Ventajas frente a servicios separados:** no hay "cold start" (el backend no se duerme), frontend y API comparten dominio, y se gana experiencia real de servidor (Caddy, Docker, HTTPS, backups, CI/CD por SSH) que suma en el portfolio.
 
-**Desarrollo local:** `docker compose up -d` levanta PostgreSQL (misma imagen y versión que en la VPS) publicado en `localhost:5434` para no chocar con los contenedores de los otros proyectos; un script de init crea `helpdesk` y `helpdesk_test`. Después `pnpm dev` levanta web (3002) y api (4002) fuera de Docker, y los adjuntos van al mismo bucket R2 bajo `soporte/dev/`.
+**Desarrollo local:** `docker compose up -d` levanta PostgreSQL y Redis (mismas imágenes y versiones que en la VPS) publicados en `localhost:5434` y `localhost:6380` para no chocar con los contenedores de los otros proyectos; un script de init crea `helpdesk` y `helpdesk_test`. Después `pnpm dev` levanta web (3002) y api (4002) fuera de Docker, y los adjuntos van al mismo bucket R2 bajo `soporte/dev/`.
 
 ---
 
@@ -1377,6 +1401,8 @@ NODE_ENV=development
 PORT=4002                               # en la VPS: 4000 dentro del contenedor
 DATABASE_URL=postgresql://helpdesk_app:password@localhost:5434/helpdesk   # en la VPS: @portfolio-postgres:5432 (la genera el deploy)
 TEST_DATABASE_URL=postgresql://helpdesk_app:password@localhost:5434/helpdesk_test
+REDIS_URL=redis://localhost:6380       # caché de lectura; vacío = sin caché. En la VPS la define el Compose
+REDIS_URL_TEST=redis://localhost:6380/1
 JWT_ACCESS_SECRET=
 JWT_REFRESH_SECRET=
 ACCESS_TOKEN_TTL=15m

@@ -14,6 +14,7 @@ import { Field, Input, Textarea } from '@/components/ui/field';
 import { apiFetch } from '@/lib/api-client';
 import { applyApiError } from '@/lib/form-errors';
 import { queryKeys } from '@/lib/query-keys';
+import { useFormGuard } from '@/lib/unsaved';
 
 type FormIn = z.input<typeof createDepartmentSchema>;
 type FormOut = z.output<typeof createDepartmentSchema>;
@@ -51,10 +52,16 @@ export function DepartmentDialog({ open, department, onOpenChange, onSaved }: Pr
     onError: (error) => applyApiError(error, form.setError, ['name', 'description']),
   });
 
+  const leave = useFormGuard(form, {
+    active: open,
+    save: (values) => save.mutateAsync(values),
+    onDiscard: () => onOpenChange(false),
+  });
+
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => (next ? onOpenChange(true) : leave(() => onOpenChange(false)))}
       title={department ? 'Editar departamento' : 'Nuevo departamento'}
       footer={
         <>

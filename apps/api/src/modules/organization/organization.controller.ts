@@ -6,6 +6,7 @@ import type {
   UpdateTeamInput,
 } from '@helpdesk/shared';
 import type { RequestHandler } from 'express';
+import { wantsFresh } from '../../lib/cache';
 import { requireAuth } from '../../middlewares/authenticate';
 import type { OrganizationService } from './organization.service';
 
@@ -14,8 +15,8 @@ type IdParams = { id: string };
 export class OrganizationController {
   constructor(private readonly service: OrganizationService) {}
 
-  listDepartments: RequestHandler = async (_req, res) => {
-    res.json(await this.service.listDepartments());
+  listDepartments: RequestHandler = async (req, res) => {
+    res.json(await this.service.listDepartments(wantsFresh(req)));
   };
 
   createDepartment: RequestHandler = async (req, res) => {
@@ -33,7 +34,7 @@ export class OrganizationController {
 
   listTeams: RequestHandler = async (req, res) => {
     const { departmentId } = req.query as { departmentId?: string };
-    res.json(await this.service.listTeams(departmentId));
+    res.json(await this.service.listTeams(departmentId, wantsFresh(req)));
   };
 
   getTeam: RequestHandler<IdParams> = async (req, res) => {

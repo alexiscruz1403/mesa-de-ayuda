@@ -7,7 +7,8 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
-import { NoResults, QueryError, RowsSkeleton } from '@/components/query-state';
+import { NoResults, QueryError } from '@/components/query-state';
+import { RowsSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { CardList, ListCard } from '@/components/ui/card-list';
 import { apiFetch } from '@/lib/api-client';
@@ -103,6 +104,7 @@ export function RulesScreen() {
     <>
       <PageHeader
         title="Reglas de asignación"
+        refresh={[queryKeys.assignmentRules]}
         actions={
           <Button onClick={() => setDialog({ rule: null })}>
             <Plus aria-hidden />
@@ -117,7 +119,7 @@ export function RulesScreen() {
             un agente, el equipo lo reparte según su estrategia entre los agentes conectados.
           </p>
           {rules.isPending ? (
-            <RowsSkeleton rows={4} />
+            <RowsSkeleton rows={4} columns={2} rowHeight={90} />
           ) : rules.isError ? (
             <QueryError error={rules.error} onRetry={() => void rules.refetch()} />
           ) : rules.data.length === 0 ? (

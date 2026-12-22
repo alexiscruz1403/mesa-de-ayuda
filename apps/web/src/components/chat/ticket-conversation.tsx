@@ -3,7 +3,8 @@
 import type { Message, TicketDetail } from '@helpdesk/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { WifiOff } from 'lucide-react';
-import { QueryError, RowsSkeleton } from '@/components/query-state';
+import { QueryError } from '@/components/query-state';
+import { MessagesSkeleton } from '@/components/skeletons';
 import { useTimeline } from '@/components/tickets/use-ticket';
 import { useSession } from '@/lib/auth/auth-provider';
 import { MessageComposer } from './composer';
@@ -52,7 +53,7 @@ export function TicketConversation({
         ) : null}
       </header>
       {timeline.isPending ? (
-        <RowsSkeleton rows={3} />
+        <MessagesSkeleton />
       ) : timeline.isError ? (
         <QueryError error={timeline.error} onRetry={() => void timeline.refetch()} />
       ) : (

@@ -7,6 +7,7 @@ import { type ReactNode, useState } from 'react';
 import { Toaster } from 'sonner';
 import { RealtimeProvider } from '@/components/realtime-provider';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { UnsavedDialog } from '@/components/unsaved-dialog';
 import { ApiRequestError } from '@/lib/api-client';
 import { AuthProvider } from '@/lib/auth/auth-provider';
 
@@ -42,6 +43,7 @@ export function Providers({ children }: { children: ReactNode }) {
           <AuthProvider>
             <RealtimeProvider>
               <TooltipProvider>{children}</TooltipProvider>
+              <UnsavedDialog />
             </RealtimeProvider>
           </AuthProvider>
         )}

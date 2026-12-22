@@ -7,25 +7,26 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { PageHeader } from '@/components/page-header';
-import { NoResults, QueryError, RowsSkeleton } from '@/components/query-state';
+import { NoResults, QueryError } from '@/components/query-state';
+import { RowsSkeleton } from '@/components/skeletons';
 import { SearchInput } from '@/components/search-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CardList, ListCard } from '@/components/ui/card-list';
 import { Table, TableFooter, Td, Th, Tr } from '@/components/ui/table';
+import { TabPanel, Tabs } from '@/components/ui/tabs';
 import { apiFetch } from '@/lib/api-client';
 import { qs } from '@/lib/query-string';
 import { queryKeys } from '@/lib/query-keys';
 import { useDebounced } from '@/lib/use-debounced';
-import { cn } from '@/lib/utils';
 import { CompaniesTab } from './companies-tab';
 import { CustomerDialog } from './customer-dialog';
 
 type Tab = 'customers' | 'companies';
 
 const tabs = [
-  ['customers', 'Clientes'],
-  ['companies', 'Empresas'],
+  { value: 'customers', label: 'Clientes' },
+  { value: 'companies', label: 'Empresas' },
 ] as const;
 
 /** RF-05 to RF-07: customers and companies, in two tabs. */
@@ -40,6 +41,7 @@ export function CustomersScreen() {
     <>
       <PageHeader
         title="Clientes"
+        refresh={[queryKeys.customersAll, queryKeys.companiesAll]}
         actions={
           tab === 'customers' ? (
             <Button onClick={() => setCreating(true)}>
@@ -49,32 +51,19 @@ export function CustomersScreen() {
           ) : null
         }
       />
-      <div
-        role="tablist"
-        aria-label="Clientes y empresas"
-        className="mb-4 flex gap-5 shadow-[0_-1px_0_var(--line)_inset]"
-      >
-        {tabs.map(([value, label]) => (
-          <button
-            key={value}
-            role="tab"
-            type="button"
-            aria-selected={tab === value}
-            onClick={() =>
-              router.replace(value === 'customers' ? pathname : `${pathname}?tab=companies`)
-            }
-            className={cn(
-              'relative h-9 text-[13.5px] font-medium transition-colors duration-100',
-              tab === value
-                ? 'text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[1.5px] after:bg-ink'
-                : 'text-ink-2 hover:text-ink',
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {tab === 'customers' ? <CustomersTab /> : <CompaniesTab />}
+      <Tabs
+        id="customers"
+        label="Clientes y empresas"
+        value={tab}
+        items={tabs}
+        onChange={(value) =>
+          router.replace(value === 'customers' ? pathname : `${pathname}?tab=companies`)
+        }
+        className="mb-4"
+      />
+      <TabPanel id="customers" value={tab}>
+        {tab === 'customers' ? <CustomersTab /> : <CompaniesTab />}
+      </TabPanel>
       <CustomerDialog open={creating} onOpenChange={setCreating} />
     </>
   );

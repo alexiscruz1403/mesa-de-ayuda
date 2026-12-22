@@ -7,7 +7,8 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { PageHeader } from '@/components/page-header';
-import { NoResults, QueryError, RowsSkeleton } from '@/components/query-state';
+import { NoResults, QueryError } from '@/components/query-state';
+import { OptionsSkeleton, TeamsSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
 import { apiFetch } from '@/lib/api-client';
 import { useSession } from '@/lib/auth/auth-provider';
@@ -59,7 +60,10 @@ export function TeamsScreen() {
   if (departments.isError || teams.isError) {
     return (
       <>
-        <PageHeader title="Departamentos y equipos" />
+        <PageHeader
+          title="Departamentos y equipos"
+          refresh={[queryKeys.departments, queryKeys.teams]}
+        />
         <section className="rounded-lg bg-surface shadow-ring">
           <QueryError
             error={departments.error ?? teams.error}
@@ -77,6 +81,7 @@ export function TeamsScreen() {
     <>
       <PageHeader
         title="Departamentos y equipos"
+        refresh={[queryKeys.departments, queryKeys.teams]}
         actions={
           isAdmin ? (
             <Button
@@ -92,7 +97,7 @@ export function TeamsScreen() {
       <div className="grid gap-4 md:grid-cols-[260px_minmax(0,1fr)]">
         <nav aria-label="Departamentos" className="h-fit rounded-lg bg-surface p-1.5 shadow-ring">
           {departments.isPending ? (
-            <RowsSkeleton rows={3} />
+            <OptionsSkeleton />
           ) : departments.data.length === 0 ? (
             <p className="px-3 py-4 text-[13px] text-ink-3">Todavía no hay departamentos.</p>
           ) : (
@@ -158,9 +163,7 @@ export function TeamsScreen() {
           ) : null}
 
           {teams.isPending || departments.isPending ? (
-            <div className="rounded-lg bg-surface shadow-ring">
-              <RowsSkeleton rows={4} />
-            </div>
+            <TeamsSkeleton />
           ) : !selected || departmentTeams.length === 0 ? (
             <div className="rounded-lg bg-surface shadow-ring">
               <NoResults

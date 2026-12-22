@@ -15,6 +15,7 @@ import { apiFetch } from '@/lib/api-client';
 import { applyApiError } from '@/lib/form-errors';
 import { roleLabels } from '@/lib/labels';
 import { queryKeys } from '@/lib/query-keys';
+import { useFormGuard } from '@/lib/unsaved';
 
 type FormIn = z.input<typeof createUserSchema>;
 type FormOut = z.output<typeof createUserSchema>;
@@ -63,6 +64,18 @@ export function InviteUserDialog({
       form.reset(defaults);
     }, 200);
   }
+
+  const leave = useFormGuard(form, {
+    active: open && !created,
+    // It stays here: the temporary password is only shown now.
+    save: async (values) => {
+      setFormError(null);
+      await create.mutateAsync(values);
+      return false;
+    },
+    onDiscard: () => close(false),
+    saveLabel: 'Crear usuario',
+  });
 
   async function copy() {
     if (!created) return;
@@ -119,7 +132,7 @@ export function InviteUserDialog({
   return (
     <Dialog
       open={open}
-      onOpenChange={close}
+      onOpenChange={(next) => leave(() => close(next))}
       title="Invitar usuario"
       description="Le creamos una cuenta con una contraseña temporal y le enviamos un enlace para elegir la suya."
       footer={

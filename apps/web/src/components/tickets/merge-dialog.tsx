@@ -6,6 +6,7 @@ import { CircleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 import { Dialog } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/field';
 import { ApiRequestError, apiFetch } from '@/lib/api-client';
@@ -120,7 +121,10 @@ export function MergeDialog({
           )}
         </Field>
         {target.isFetching && !target.data ? (
-          <p className="text-[13px] text-ink-3">Buscando el ticket…</p>
+          <SkeletonGroup className="flex h-[66px] flex-col justify-center gap-2.5 rounded-md bg-surface-2 px-3.5">
+            <Skeleton className="h-3.5 w-3/4" />
+            <Skeleton className="h-3 w-1/2" />
+          </SkeletonGroup>
         ) : null}
         {target.data && !self ? (
           <div className="rounded-md bg-surface-2 px-3.5 py-3">

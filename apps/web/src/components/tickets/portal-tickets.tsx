@@ -7,8 +7,12 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
 import { PageHeader } from '@/components/page-header';
-import { QueryError, RowsSkeleton } from '@/components/query-state';
+import { QueryError } from '@/components/query-state';
+import { ListSkeleton, TicketSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
+import { RefreshButton } from '@/components/ui/refresh-button';
+import { SlidingThumb } from '@/components/ui/sliding-thumb';
+import { TabPanel } from '@/components/ui/tabs';
 import { TicketConversation } from '@/components/chat/ticket-conversation';
 import { useLiveTickets } from '@/hooks/use-live-tickets';
 import { ApiRequestError, apiFetch } from '@/lib/api-client';
@@ -57,12 +61,17 @@ export function PortalTicketList() {
 
   return (
     <>
-      <PageHeader title="Mis tickets" actions={<NewTicketButton />} />
+      <PageHeader
+        title="Mis tickets"
+        refresh={[queryKeys.ticketsAll]}
+        actions={<NewTicketButton />}
+      />
       <div
         role="tablist"
         aria-label="Filtrar tickets"
-        className="mb-3 inline-flex rounded-md bg-hover p-0.5"
+        className="relative mb-3 inline-grid auto-cols-fr grid-flow-col gap-1 rounded-[10px] bg-surface-3 p-1"
       >
+        <SlidingThumb index={filter === 'active' ? 0 : 1} count={2} />
         {(
           [
             ['active', 'En curso'],
@@ -73,20 +82,22 @@ export function PortalTicketList() {
             key={value}
             type="button"
             role="tab"
+            id={`portal-tab-${value}`}
+            aria-controls="portal-panel"
             aria-selected={filter === value}
             onClick={() => setFilter(value)}
             className={cn(
-              'h-[30px] rounded-[5px] px-3 text-[13px] font-medium text-ink-2',
-              filter === value && 'bg-surface text-ink shadow-ring',
+              'relative h-[30px] cursor-pointer rounded-[7px] px-3 text-[13px] font-medium transition-colors duration-150',
+              filter === value ? 'text-ink' : 'text-ink-2 hover:text-ink',
             )}
           >
             {label}
           </button>
         ))}
       </div>
-      <section className="rounded-lg bg-surface shadow-ring">
+      <TabPanel id="portal" value={filter} className="rounded-lg bg-surface shadow-ring">
         {tickets.isPending ? (
-          <RowsSkeleton rows={4} />
+          <ListSkeleton />
         ) : tickets.isError ? (
           <QueryError error={tickets.error} onRetry={() => void tickets.refetch()} />
         ) : rows.length === 0 ? (
@@ -148,7 +159,7 @@ export function PortalTicketList() {
             ) : null}
           </>
         )}
-      </section>
+      </TabPanel>
     </>
   );
 }
@@ -157,11 +168,7 @@ export function PortalTicketList() {
 export function PortalTicketDetail({ number }: { number: number }) {
   const ticket = useTicket(number);
   if (ticket.isPending) {
-    return (
-      <div className="rounded-lg bg-surface shadow-ring">
-        <RowsSkeleton rows={5} />
-      </div>
-    );
+    return <TicketSkeleton />;
   }
   if (ticket.isError) {
     if (ticket.error instanceof ApiRequestError && ticket.error.status === 404) {
@@ -190,13 +197,16 @@ function PortalLoaded({ ticket }: { ticket: TicketDetail }) {
   return (
     <div className="mx-auto flex max-w-[760px] flex-col gap-4">
       <header>
-        <Link
-          href="/portal/tickets"
-          className="mb-2 inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink"
-        >
-          <ArrowLeft aria-hidden className="size-3.5" strokeWidth={1.75} />
-          Mis tickets
-        </Link>
+        <div className="mb-1 flex items-center gap-1">
+          <Link
+            href="/portal/tickets"
+            className="inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink"
+          >
+            <ArrowLeft aria-hidden className="size-3.5" strokeWidth={1.75} />
+            Mis tickets
+          </Link>
+          <RefreshButton keys={[queryKeys.ticket(ticket.number), queryKeys.ticketsAll]} />
+        </div>
         <h1 className="text-[18px] font-semibold tracking-[-0.025em] text-balance">
           <span className="font-mono font-normal text-ink-3">#{ticket.number}</span>{' '}
           {ticket.subject}

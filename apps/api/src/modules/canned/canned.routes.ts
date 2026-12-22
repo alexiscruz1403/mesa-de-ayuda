@@ -5,6 +5,7 @@ import {
   updateCannedResponseSchema,
 } from '@helpdesk/shared';
 import { type RequestHandler, Router } from 'express';
+import { wantsFresh } from '../../lib/cache';
 import { idParamsSchema } from '../../lib/params';
 import { requireAuth } from '../../middlewares/authenticate';
 import { authorize, staffOnly } from '../../middlewares/authorize';
@@ -19,7 +20,7 @@ export function cannedRoutes(service: CannedService, authenticate: RequestHandle
   router.use('/canned-responses', authenticate, staffOnly, authorize('canned:manage'));
 
   router.get('/canned-responses', async (req, res) => {
-    res.json(await service.list(requireAuth(req)));
+    res.json(await service.list(requireAuth(req), wantsFresh(req)));
   });
   router.post(
     '/canned-responses',

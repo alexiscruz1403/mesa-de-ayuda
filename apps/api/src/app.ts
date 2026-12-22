@@ -9,6 +9,7 @@ import type { Db } from './db/prisma';
 import type { AiClient } from './lib/ai';
 import type { InboundMail } from './lib/inbound-mail';
 import type { Mailer } from './lib/mailer';
+import { Cache } from './lib/cache';
 import { EventBus } from './lib/event-bus';
 import type { ObjectStorage } from './lib/storage';
 import { docsRoutes } from './docs/docs.routes';
@@ -76,6 +77,8 @@ export interface AppDeps {
   /** Null when inbound email is not configured: the webhook answers 404. */
   inboundMail: InboundMail | null;
   version: string;
+  /** Read cache in Redis. Off by default: everything is read from the database. */
+  cache?: Cache;
   /** Domain events, shared with Socket.IO (server.ts). Tests get a fresh one by default. */
   bus?: EventBus;
   /** Receives the services the background jobs need (server.ts). */
@@ -102,12 +105,17 @@ export function createApp(deps: AppDeps): Express {
   );
   // Services (manual DI): each one gets only what it uses.
   const bus = deps.bus ?? new EventBus(deps.logger);
+  const cache = deps.cache ?? new Cache();
+  // Categories and tags count their tickets; team members show their presence.
+  bus.on('ticket.created', () => cache.invalidate('catalog'));
+  bus.on('ticket.updated', () => cache.invalidate('catalog'));
+  bus.on('presence.changed', () => cache.invalidate('organization'));
   const authService = new AuthService(deps.db, env, deps.mailer, deps.logger);
   const presenceService = new PresenceService(deps.db, bus);
-  const usersService = new UsersService(deps.db, authService, presenceService);
-  const organizationService = new OrganizationService(deps.db);
+  const usersService = new UsersService(deps.db, authService, presenceService, cache);
+  const organizationService = new OrganizationService(deps.db, cache);
   const customersService = new CustomersService(deps.db, authService);
-  const catalogService = new CatalogService(deps.db);
+  const catalogService = new CatalogService(deps.db, cache);
   const aiService = new AiService(deps.db, deps.ai, deps.logger);
   const automationService = new AutomationService(deps.db, bus);
   automationService.register();
@@ -115,7 +123,7 @@ export function createApp(deps: AppDeps): Express {
   const messagesService = new MessagesService(deps.db, bus);
   const attachmentsService = new AttachmentsService(deps.db, deps.storage);
   const slaService = new SlaService(deps.db);
-  const reportsService = new ReportsService(deps.db);
+  const reportsService = new ReportsService(deps.db, cache);
   const notificationsService = new NotificationsService(deps.db, bus);
   notificationsService.register();
   const inboundAddress = deps.inboundMail ? (env.INBOUND_EMAIL_ADDRESS ?? null) : null;
@@ -161,7 +169,7 @@ export function createApp(deps: AppDeps): Express {
 
   const api = express.Router();
   api.use(docsRoutes(deps.version));
-  api.use(healthRoutes({ checkDb: deps.checkDb, version: deps.version }));
+  api.use(healthRoutes({ checkDb: deps.checkDb, cache, version: deps.version }));
   api.use(
     authRoutes({
       service: authService,
@@ -173,6 +181,7 @@ export function createApp(deps: AppDeps): Express {
   api.use(
     settingsRoutes({
       db: deps.db,
+      cache,
       attachmentsEnabled: deps.storage !== null,
       aiAvailable: deps.ai !== null,
       inboundEmail: inboundAddress,
@@ -190,7 +199,7 @@ export function createApp(deps: AppDeps): Express {
   api.use(notificationsRoutes(notificationsService, auth));
   api.use(customersRoutes(customersService, auth));
   api.use(catalogRoutes(catalogService, auth));
-  api.use(cannedRoutes(new CannedService(deps.db), auth));
+  api.use(cannedRoutes(new CannedService(deps.db, cache), auth));
   api.use(slaRoutes(slaService, auth));
   api.use(automationRoutes(automationService, auth));
   api.use(reportsRoutes(reportsService, auth));
