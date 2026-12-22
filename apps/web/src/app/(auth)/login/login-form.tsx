@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { type AccountKind, type LoginInput, loginSchema } from '@helpdesk/shared';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { useForm } from 'react-hook-form';
 import { FormError } from '@/components/auth/form-error';
 import { Segmented } from '@/components/auth/segmented';
@@ -24,6 +24,8 @@ const demoAccounts: { label: string; email: string; type: AccountKind }[] = [
 ];
 const DEMO_PASSWORD = 'Demo1234!';
 
+const noSubscription = () => () => {};
+
 export function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
@@ -31,7 +33,19 @@ export function LoginForm() {
   const [formError, setFormError] = useState<string | null>(
     params.has('expired') ? 'Tu sesión terminó. Iniciá sesión de nuevo.' : null,
   );
-  const [demoLoading, setDemoLoading] = useState<string | null>(null);
+  /**
+   * Which button is signing in: the form's or a demo account's email. It stays on after a successful
+   * answer, until the next screen replaces this one: turning it off earlier looks like nothing happened.
+   */
+  const [pending, setPending] = useState<string | null>(null);
+  const busy = pending !== null;
+  // Before the scripts load, a click on a button drawn by the server would be lost.
+  const hydrated = useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
+  const blocked = busy || !hydrated;
 
   const form = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
@@ -42,9 +56,10 @@ export function LoginForm() {
     },
   });
   const type = form.watch('type');
-  const { errors, isSubmitting } = form.formState;
+  const { errors } = form.formState;
 
-  async function signIn(values: LoginInput) {
+  async function signIn(values: LoginInput, source = 'form') {
+    setPending(source);
     setFormError(null);
     try {
       const session = await login(values);
@@ -54,14 +69,14 @@ export function LoginForm() {
       router.refresh();
     } catch (error) {
       setFormError(applyApiError(error, form.setError, ['email', 'password']));
+      setPending(null);
     }
   }
 
-  async function signInAsDemo(account: (typeof demoAccounts)[number]) {
-    setDemoLoading(account.label);
-    form.reset({ email: account.email, password: DEMO_PASSWORD, type: account.type });
-    await signIn({ email: account.email, password: DEMO_PASSWORD, type: account.type });
-    setDemoLoading(null);
+  /** Leaves the fields alone: filling them in would suggest that "Entrar" is still needed. */
+  function signInAsDemo({ email, type }: (typeof demoAccounts)[number]) {
+    form.clearErrors();
+    return signIn({ email, password: DEMO_PASSWORD, type }, email);
   }
 
   return (
@@ -75,10 +90,15 @@ export function LoginForm() {
         </p>
       </div>
 
-      <form noValidate onSubmit={form.handleSubmit(signIn)} className="flex flex-col gap-4">
+      <form
+        noValidate
+        onSubmit={form.handleSubmit((values) => signIn(values))}
+        className="flex flex-col gap-4"
+      >
         <Segmented
           label="Tipo de cuenta"
           value={type}
+          disabled={busy}
           onChange={(value) => form.setValue('type', value)}
           options={[
             { value: 'staff', label: 'Personal' },
@@ -91,6 +111,7 @@ export function LoginForm() {
               type="email"
               autoComplete="email"
               autoFocus
+              readOnly={busy}
               {...props}
               {...form.register('email')}
             />
@@ -100,6 +121,7 @@ export function LoginForm() {
           {(props) => (
             <PasswordInput
               autoComplete="current-password"
+              readOnly={busy}
               {...props}
               {...form.register('password')}
             />
@@ -114,8 +136,8 @@ export function LoginForm() {
           </Link>
         </div>
         <FormError message={formError} />
-        <Button type="submit" size="block" loading={isSubmitting && !demoLoading}>
-          {isSubmitting && !demoLoading ? 'Entrando…' : 'Entrar'}
+        <Button type="submit" size="block" disabled={blocked} loading={pending === 'form'}>
+          {pending === 'form' ? 'Entrando…' : 'Entrar'}
         </Button>
       </form>
 
@@ -133,7 +155,9 @@ export function LoginForm() {
 
       <div className="rounded-lg bg-surface-2 p-4 shadow-ring">
         <p className="text-[13px] font-[550]">Probá la demo</p>
-        <p className="mt-0.5 text-[12.5px] text-ink-3">Entrá con un clic con cada rol.</p>
+        <p className="mt-0.5 text-[12.5px] text-ink-3">
+          Un clic inicia la sesión con ese rol, sin completar el formulario.
+        </p>
         <div className="mt-3 grid grid-cols-2 gap-2">
           {demoAccounts.map((account) => (
             <Button
@@ -141,11 +165,13 @@ export function LoginForm() {
               type="button"
               variant="secondary"
               size="sm"
-              disabled={isSubmitting}
-              loading={demoLoading === account.label}
+              disabled={blocked}
+              loading={pending === account.email}
               onClick={() => void signInAsDemo(account)}
             >
-              Entrar como {account.label.toLowerCase()}
+              {pending === account.email
+                ? 'Entrando…'
+                : `Entrar como ${account.label.toLowerCase()}`}
             </Button>
           ))}
         </div>

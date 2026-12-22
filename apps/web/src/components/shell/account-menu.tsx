@@ -2,9 +2,10 @@
 
 import { type PresenceStatus, type User, presenceStatuses } from '@helpdesk/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { LogOut } from 'lucide-react';
+import { LogOut, MonitorDown } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
+import { installApp } from '@/components/pwa/install-app';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,6 +19,7 @@ import {
 import { apiFetch } from '@/lib/api-client';
 import { useSession } from '@/lib/auth/auth-provider';
 import { roleLabels } from '@/lib/labels';
+import { useInstallMode } from '@/lib/pwa/install';
 import { queryKeys } from '@/lib/query-keys';
 import { requestLeave } from '@/lib/unsaved';
 import { cn } from '@/lib/utils';
@@ -44,6 +46,7 @@ export function initials(name: string): string {
 /** Avatar with initials and the user menu: presence (staff) and sign out (DESIGN §5.1). */
 export function AccountMenu() {
   const { user, logout } = useSession();
+  const installMode = useInstallMode();
   const router = useRouter();
   const queryClient = useQueryClient();
   // Real presence: the socket sets it online on connect; `presence:changed` keeps this cache fresh.
@@ -113,6 +116,12 @@ export function AccountMenu() {
           </>
         ) : null}
         <DropdownMenuSeparator />
+        {installMode ? (
+          <DropdownMenuItem onSelect={() => void installApp(user.role)}>
+            <MonitorDown />
+            Instalar la app
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem onSelect={() => requestLeave(() => void signOut())}>
           <LogOut />
           Cerrar sesión

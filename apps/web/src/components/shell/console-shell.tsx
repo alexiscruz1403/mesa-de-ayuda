@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { Logo } from '@/components/logo';
 import { NotificationBell } from '@/components/notifications/notification-bell';
+import { Pwa } from '@/components/pwa/pwa';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
 import { Tooltip } from '@/components/ui/tooltip';
@@ -195,6 +196,7 @@ export function ConsoleShell({ children }: { children: ReactNode }) {
       />
       <Header onOpenMenu={() => setMenuOpen(true)} />
       <main id="contenido" className="p-[var(--pad)]">
+        <Pwa />
         <RequireSession fallback={<ShellSkeleton pathname={pathname} />}>
           {/* A new key per page: each one enters with its own fade (DESIGN §9). */}
           <div key={pathname} className="page-in">

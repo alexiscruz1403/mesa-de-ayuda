@@ -8,6 +8,7 @@ interface SegmentedProps<T extends string> {
   value: T;
   options: { value: T; label: string }[];
   onChange: (value: T) => void;
+  disabled?: boolean;
 }
 
 /** Segmented control (DESIGN §6.2): --surface-3 track, active option on --surface. */
@@ -16,6 +17,7 @@ export function Segmented<T extends string>({
   value,
   options,
   onChange,
+  disabled,
 }: SegmentedProps<T>) {
   return (
     <div
@@ -35,9 +37,10 @@ export function Segmented<T extends string>({
             type="button"
             role="radio"
             aria-checked={active}
+            disabled={disabled}
             onClick={() => onChange(option.value)}
             className={cn(
-              'relative h-[30px] cursor-pointer rounded-[7px] text-[13px] font-medium transition-colors duration-150',
+              'relative h-[30px] cursor-pointer rounded-[7px] text-[13px] font-medium transition-colors duration-150 disabled:cursor-not-allowed',
               active ? 'text-ink' : 'text-ink-2 hover:text-ink',
             )}
           >
