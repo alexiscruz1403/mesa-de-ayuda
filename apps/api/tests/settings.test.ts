@@ -24,7 +24,7 @@ describe('General settings (RF-52)', () => {
       .set('Authorization', admin.auth)
       .expect(200);
     expect(generalSettingsSchema.parse(initial.body)).toEqual({
-      companyName: 'HelpDesk',
+      companyName: 'Mesa de ayuda',
       autoCloseDays: 7,
       reopenWindowDays: 7,
       autoEscalateUrgent: true,

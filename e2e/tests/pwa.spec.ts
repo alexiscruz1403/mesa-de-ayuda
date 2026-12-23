@@ -1,10 +1,15 @@
 import { expect, test } from '@playwright/test';
 
 const apps = [
-  { button: 'admin', role: 'admin', name: 'HelpDesk Administración', home: '/app/inbox' },
-  { button: 'supervisor', role: 'supervisor', name: 'HelpDesk Supervisor', home: '/app/inbox' },
-  { button: 'agente', role: 'agent', name: 'HelpDesk Agente', home: '/app/inbox' },
-  { button: 'cliente', role: 'customer', name: 'HelpDesk Cliente', home: '/portal/tickets' },
+  { button: 'admin', role: 'admin', name: 'Mesa de ayuda Administración', home: '/app/inbox' },
+  {
+    button: 'supervisor',
+    role: 'supervisor',
+    name: 'Mesa de ayuda Supervisor',
+    home: '/app/inbox',
+  },
+  { button: 'agente', role: 'agent', name: 'Mesa de ayuda Agente', home: '/app/inbox' },
+  { button: 'cliente', role: 'customer', name: 'Mesa de ayuda Cliente', home: '/portal/tickets' },
 ];
 
 for (const app of apps) {

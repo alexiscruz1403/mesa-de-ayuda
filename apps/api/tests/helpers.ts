@@ -26,7 +26,7 @@ export function testApp(overrides: Partial<AppDeps> = {}) {
       JWT_ACCESS_SECRET: env.JWT_ACCESS_SECRET,
       ACCESS_TOKEN_TTL: '15m',
       REFRESH_TOKEN_TTL: '7d',
-      MAIL_FROM: 'soporte@demo.helpdesk',
+      MAIL_FROM: 'soporte@demo.mesadeayuda',
       INBOUND_EMAIL_ADDRESS: 'ayuda@inbound.test',
     },
     logger: pino({ level: 'silent' }),

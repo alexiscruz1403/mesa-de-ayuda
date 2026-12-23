@@ -6,7 +6,7 @@ import { Providers } from './providers';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: { default: 'HelpDesk', template: '%s · HelpDesk' },
+  title: { default: 'Mesa de ayuda', template: '%s · Mesa de ayuda' },
   description: 'Soporte para clientes: tickets, chat en vivo y SLA.',
 };
 

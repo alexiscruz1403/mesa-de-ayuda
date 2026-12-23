@@ -53,11 +53,11 @@ describe('permission matrix (SPEC §3)', () => {
 describe('auth and customer schemas', () => {
   it('normalizes the login email', () => {
     const parsed = loginSchema.parse({
-      email: ' Admin@Demo.HELPDESK ',
+      email: ' Admin@DEMO.MESADEAYUDA ',
       password: 'x',
       type: 'staff',
     });
-    expect(parsed.email).toBe('admin@demo.helpdesk');
+    expect(parsed.email).toBe('admin@demo.mesadeayuda');
   });
 
   it('turns empty optional form fields into null', () => {

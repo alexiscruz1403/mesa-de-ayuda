@@ -30,7 +30,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
             className="mr-1 flex shrink-0 items-center gap-2.5 rounded-md font-semibold sm:mr-3"
           >
             <Logo />
-            <span className="max-sm:sr-only">HelpDesk</span>
+            <span className="max-sm:sr-only">Mesa de ayuda</span>
           </Link>
           <nav aria-label="Portal" className="flex items-center gap-1">
             {links.map((link) => {

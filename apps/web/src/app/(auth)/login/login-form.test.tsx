@@ -23,7 +23,7 @@ describe('LoginForm', () => {
     await userEvent.click(button);
 
     expect(login).toHaveBeenCalledWith(
-      expect.objectContaining({ email: 'agente@demo.helpdesk', type: 'staff' }),
+      expect.objectContaining({ email: 'agente@demo.mesadeayuda', type: 'staff' }),
     );
     expect(replace).toHaveBeenCalledWith('/app/inbox');
     expect(button).toHaveTextContent('Entrando…');

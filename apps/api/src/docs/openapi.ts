@@ -1015,7 +1015,7 @@ export function openApiDocument(version: string): OpenApiDocument {
   cached = new OpenApiGeneratorV31(registry.definitions).generateDocument({
     openapi: '3.1.0',
     info: {
-      title: 'HelpDesk API',
+      title: 'Mesa de ayuda API',
       version,
       description:
         'API REST del sistema de soporte. Errores con formato `{ error: { code, message, details } }`. ' +

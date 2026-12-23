@@ -61,7 +61,7 @@ export function WidgetChat() {
   return (
     <main className="flex h-dvh flex-col bg-bg">
       <header className="flex h-[56px] shrink-0 items-center gap-2.5 bg-surface px-4 shadow-[0_1px_0_var(--line)]">
-        <Logo className="size-7 text-[13px]" />
+        <Logo className="size-7" />
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-[14px] leading-tight font-semibold">
             {settings.data?.companyName ?? 'Soporte'}

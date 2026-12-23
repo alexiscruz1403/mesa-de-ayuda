@@ -27,7 +27,11 @@ function Rail({ pathname, groups }: { pathname: string; groups: NavGroup[] }) {
       aria-label="Navegación principal"
       className="fixed inset-y-0 left-0 z-20 hidden w-[var(--nav-w)] flex-col items-center gap-1 bg-bg-nav py-3 shadow-[1px_0_0_var(--line)] nav:flex"
     >
-      <Link href="/app/inbox" aria-label="HelpDesk, ir a la bandeja" className="mb-3 rounded-md">
+      <Link
+        href="/app/inbox"
+        aria-label="Mesa de ayuda, ir a la bandeja"
+        className="mb-3 rounded-md"
+      >
         <Logo />
       </Link>
       {groups.map((group, index) => (
@@ -103,7 +107,7 @@ function Drawer({
         <div className="mb-3 flex items-center justify-between">
           <span className="flex items-center gap-2.5 font-semibold">
             <Logo />
-            HelpDesk
+            Mesa de ayuda
           </span>
           <Button variant="ghost" size="icon" aria-label="Cerrar menú" onClick={onClose}>
             <X />

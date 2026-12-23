@@ -50,7 +50,7 @@ export async function saveGeneralSettings(db: Db, input: Partial<GeneralSettings
   );
 }
 
-/** `settings.company_name` (RF-52), used in emails. Falls back to "HelpDesk". */
+/** `settings.company_name` (RF-52), used in emails. Falls back to "Mesa de ayuda". */
 export async function getCompanyName(db: Db): Promise<string> {
   return (await getGeneralSettings(db)).companyName.trim() || DEFAULT_COMPANY_NAME;
 }

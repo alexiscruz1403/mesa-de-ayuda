@@ -11,12 +11,12 @@ describe('email templates', () => {
   it('builds the password reset email with the link in html and text', () => {
     const url = 'https://soporte.example/reset-password?token=abc';
     const email = passwordResetEmail({
-      company: 'HelpDesk',
+      company: 'Mesa de ayuda',
       name: 'Ana',
       url,
       expiresInMinutes: 30,
     });
-    expect(email.subject).toBe('Restablecé tu contraseña · HelpDesk');
+    expect(email.subject).toBe('Restablecé tu contraseña · Mesa de ayuda');
     expect(email.html).toContain(`href="${url}"`);
     expect(email.text).toContain(url);
     expect(email.text).toContain('30 minutos');
@@ -24,7 +24,7 @@ describe('email templates', () => {
 
   it('escapes user provided values in the html', () => {
     const email = customerWelcomeEmail({
-      company: 'HelpDesk',
+      company: 'Mesa de ayuda',
       name: '<script>alert(1)</script>',
       url: 'https://soporte.example/portal/tickets',
     });
@@ -49,25 +49,25 @@ describe('email templates', () => {
   it('puts the ticket number in the subject and links to the portal', () => {
     const url = 'https://soporte.example/portal/tickets/1042';
     const created = ticketCreatedEmail({
-      company: 'HelpDesk',
+      company: 'Mesa de ayuda',
       name: 'Ana',
       number: 1042,
       subject: 'No <b>puedo</b> entrar',
       url,
     });
-    expect(created.subject).toBe('Recibimos tu consulta #1042 · HelpDesk');
+    expect(created.subject).toBe('Recibimos tu consulta #1042 · Mesa de ayuda');
     expect(created.html).toContain(`href="${url}"`);
     expect(created.html).toContain('No &lt;b&gt;puedo&lt;/b&gt; entrar');
 
     const resolved = ticketResolvedEmail({
-      company: 'HelpDesk',
+      company: 'Mesa de ayuda',
       name: 'Ana',
       number: 1042,
       subject: 'No puedo entrar',
       url,
       reopenDays: 5,
     });
-    expect(resolved.subject).toBe('Resolvimos tu consulta #1042 · HelpDesk');
+    expect(resolved.subject).toBe('Resolvimos tu consulta #1042 · Mesa de ayuda');
     expect(resolved.text).toContain('próximos 5 días');
     expect(resolved.text).toContain(url);
   });

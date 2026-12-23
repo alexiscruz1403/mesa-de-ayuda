@@ -28,7 +28,7 @@ git clone git@github-soporte:alexiscruz1403/sistema-soporte.git ~/apps/soporte
 cd ~/apps/soporte
 bash deploy/setup-vps.sh     # creates ~/portfolio/soporte/api.env with generated secrets
 bash deploy/deploy.sh        # database + build + migrations + start + Caddy
-curl https://soporte.alexis-cruz.website/api/v1/health
+curl https://mesadeayuda.alexis-cruz.website/api/v1/health
 ```
 
 Backups (daily `pg_dump` of `helpdesk` to R2 `backups/soporte/`, 7 days), in the `deploy` user's
@@ -63,7 +63,7 @@ The `deploy` job in `.github/workflows/ci.yml` runs after `ci`, only on pushes t
 | Variable | `VPS_HOST`            | VPS IP                                     |
 | Variable | `VPS_USER`            | `deploy`                                   |
 | Variable | `VPS_SSH_FINGERPRINT` | Host key fingerprint                       |
-| Variable | `PUBLIC_URL`          | `https://soporte.alexis-cruz.website`      |
+| Variable | `PUBLIC_URL`          | `https://mesadeayuda.alexis-cruz.website`  |
 | Variable | `DEPLOY_ENABLED`      | `true`, once the first manual deploy works |
 
 Images are built on the VPS: avoid pushing to `main` of two projects at the same time.

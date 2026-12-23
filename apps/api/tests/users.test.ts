@@ -21,24 +21,24 @@ describe('POST /users', () => {
     const res = await request(app)
       .post('/api/v1/users')
       .set('Authorization', admin.auth)
-      .send({ email: 'Nuevo@Demo.helpdesk', fullName: 'Nuevo Agente', role: 'agent' })
+      .send({ email: 'Nuevo@Demo.mesadeayuda', fullName: 'Nuevo Agente', role: 'agent' })
       .expect(201);
     const body = createUserResponseSchema.parse(res.body);
     expect(body.user).toMatchObject({
-      email: 'nuevo@demo.helpdesk',
+      email: 'nuevo@demo.mesadeayuda',
       role: 'agent',
       maxActiveTickets: 10,
     });
     expect(body.invitationSent).toBe(true);
 
-    const email = app.mailer.lastTo('nuevo@demo.helpdesk');
+    const email = app.mailer.lastTo('nuevo@demo.mesadeayuda');
     expect(email?.text).toContain('/reset-password?token=');
     expect(email?.text).not.toContain(body.temporaryPassword);
 
     // The temporary password works.
     await request(app)
       .post('/api/v1/auth/login')
-      .send({ email: 'nuevo@demo.helpdesk', password: body.temporaryPassword, type: 'staff' })
+      .send({ email: 'nuevo@demo.mesadeayuda', password: body.temporaryPassword, type: 'staff' })
       .expect(200);
   });
 
@@ -48,7 +48,7 @@ describe('POST /users', () => {
     const res = await request(app)
       .post('/api/v1/users')
       .set('Authorization', admin.auth)
-      .send({ email: 'sin-mail@demo.helpdesk', fullName: 'Sin Mail', role: 'supervisor' })
+      .send({ email: 'sin-mail@demo.mesadeayuda', fullName: 'Sin Mail', role: 'supervisor' })
       .expect(201);
     expect(res.body.invitationSent).toBe(false);
   });
@@ -69,7 +69,7 @@ describe('POST /users', () => {
     await request(app)
       .post('/api/v1/users')
       .set('Authorization', actor.auth)
-      .send({ email: 'x@demo.helpdesk', fullName: 'X Y', role: 'agent' })
+      .send({ email: 'x@demo.mesadeayuda', fullName: 'X Y', role: 'agent' })
       .expect(403);
   });
 });

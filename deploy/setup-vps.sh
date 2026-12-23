@@ -7,7 +7,7 @@ umask 077
 
 PORTFOLIO_DIR="${PORTFOLIO_DIR:-$HOME/portfolio}"
 API_ENV="$PORTFOLIO_DIR/soporte/api.env"
-PUBLIC_URL="${PUBLIC_URL:-https://soporte.alexis-cruz.website}"
+PUBLIC_URL="${PUBLIC_URL:-https://mesadeayuda.alexis-cruz.website}"
 
 test -d "$PORTFOLIO_DIR/infra/sites" || {
   echo "Missing $PORTFOLIO_DIR/infra/sites: set up the shared infrastructure first (gastronómico repo)."
