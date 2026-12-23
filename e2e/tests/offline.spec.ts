@@ -115,6 +115,8 @@ test('sends what was written offline once, by itself, after reconnecting', async
   await page.goto(`/portal/tickets/${number}`);
   await waitUntilSaved(page, `/portal/tickets/${number}`);
   await expect.poll(async () => (await saved(page)).pages).toContain('/portal/tickets/new');
+  // Where the form goes after sending.
+  await expect.poll(async () => (await saved(page)).pages).toContain('/portal/tickets');
 
   await context.setOffline(true);
   await expect(banner(page)).toBeVisible();
