@@ -39,7 +39,7 @@ const envSchema = z.object({
   R2_ACCESS_KEY_ID: optional(z.string()),
   R2_SECRET_ACCESS_KEY: optional(z.string()),
   RESEND_API_KEY: optional(z.string()),
-  MAIL_FROM: z.string().default('soporte@demo.helpdesk'),
+  MAIL_FROM: z.string().default('soporte@demo.mesadeayuda'),
   // Tickets by email (stage 7). Both are needed, plus RESEND_API_KEY; otherwise it stays off.
   RESEND_WEBHOOK_SECRET: optional(z.string()),
   INBOUND_EMAIL_ADDRESS: optional(z.string().trim().toLowerCase().pipe(z.email())),

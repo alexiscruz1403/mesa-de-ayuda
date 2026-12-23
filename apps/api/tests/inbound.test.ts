@@ -269,7 +269,7 @@ describe('threads', () => {
 describe('discarded emails', () => {
   it.each([
     ['other_recipient', { recipients: ['ventas@inbound.test'] }],
-    ['own_address', { from: 'HelpDesk <soporte@demo.helpdesk>' }],
+    ['own_address', { from: 'Mesa de ayuda <soporte@demo.mesadeayuda>' }],
     ['automatic', { headers: { 'auto-submitted': 'auto-replied' } }],
     ['dmarc_failed', { dmarc: 'fail' }],
     ['invalid_sender', { from: 'nadie' }],

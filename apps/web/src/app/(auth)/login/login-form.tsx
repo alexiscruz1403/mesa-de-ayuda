@@ -17,10 +17,10 @@ import { applyApiError } from '@/lib/form-errors';
 
 /** Demo accounts of SPEC §9: one click per role for recruiters. */
 const demoAccounts: { label: string; email: string; type: AccountKind }[] = [
-  { label: 'Admin', email: 'admin@demo.helpdesk', type: 'staff' },
-  { label: 'Supervisor', email: 'supervisor@demo.helpdesk', type: 'staff' },
-  { label: 'Agente', email: 'agente@demo.helpdesk', type: 'staff' },
-  { label: 'Cliente', email: 'cliente@demo.helpdesk', type: 'customer' },
+  { label: 'Admin', email: 'admin@demo.mesadeayuda', type: 'staff' },
+  { label: 'Supervisor', email: 'supervisor@demo.mesadeayuda', type: 'staff' },
+  { label: 'Agente', email: 'agente@demo.mesadeayuda', type: 'staff' },
+  { label: 'Cliente', email: 'cliente@demo.mesadeayuda', type: 'customer' },
 ];
 const DEMO_PASSWORD = 'Demo1234!';
 

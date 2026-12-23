@@ -1,4 +1,4 @@
-# HelpDesk: Sistema de Soporte para Clientes
+# Mesa de ayuda: Sistema de Soporte para Clientes
 
 > Documento de contexto del proyecto. Sirve como especificación y como guía para desarrollar con Claude Code.
 > Proyecto 3 de 3 del portfolio fullstack junior de Alexis.
@@ -1246,7 +1246,7 @@ internet ─ 80/443 ─ │ portfolio-caddy ─┬─ soporte-web:3000          
 | Pieza | Elección | Nota |
 |---|---|---|
 | Servidor | **VPS** Ubuntu 24.04 (2 vCPU / 4 GB alcanza para los tres proyectos) | Usuario `deploy` sin root, acceso SSH por clave, firewall `ufw` (22, 80, 443). |
-| Reverse proxy + HTTPS | **Caddy** compartido (`portfolio-caddy`) | HTTPS automático por HTTP-01 (DNS A de `soporte.alexis-cruz.website` directo a la VPS, sin proxy de Cloudflare). El bloque del proyecto vive en `deploy/caddy/soporte.caddy` y el deploy lo copia a `~/portfolio/infra/sites/`: `/api/*` y `/socket.io*` → `soporte-api:4000`, el resto → `soporte-web:3000`. |
+| Reverse proxy + HTTPS | **Caddy** compartido (`portfolio-caddy`) | HTTPS automático por HTTP-01 (DNS A de `mesadeayuda.alexis-cruz.website` directo a la VPS, sin proxy de Cloudflare). El bloque del proyecto vive en `deploy/caddy/soporte.caddy` y el deploy lo copia a `~/portfolio/infra/sites/`: `/api/*` y `/socket.io*` → `soporte-api:4000`, el resto → `soporte-web:3000`. |
 | Aplicación | **Docker Compose** (proyecto `soporte`, `deploy/docker-compose.yml` + `Dockerfile` en la raíz) | Imágenes `api` (Express + Socket.IO + jobs), `web` (Next.js `output: 'standalone'`) y `migrate` (Prisma CLI, perfil `tools`). Contenedores en la red `portfolio` con alias `soporte-api` y `soporte-web`, `restart: unless-stopped`, `mem_limit: 512m` y `HEALTHCHECK`. No publican puertos en el host: solo Caddy los alcanza. La API corre en **una sola instancia** (Socket.IO y los jobs de `node-cron` no necesitan coordinación entre instancias). |
 | Caché | **Redis 7.4** propio (`soporte-redis`) | Servicio `redis` del Compose del proyecto, en la red interna `cache` que solo comparte con `api`: sin puertos, sin persistencia y con 64 MB (`allkeys-lru`). No forma parte de la infraestructura compartida. |
 | Base de datos | **PostgreSQL 17.6 compartido** (`portfolio-postgres`) | Puerto publicado solo en `127.0.0.1:5432`. Una base y un usuario por proyecto: `helpdesk` / `helpdesk_app`, dueño de su base y del schema `public`, sin acceso a las otras. Los crea `deploy/bootstrap-project-db.sh` (copiado de gastronómico) en el primer deploy, generando la contraseña sin mostrarla. La API se conecta por la red interna: `postgresql://helpdesk_app:…@portfolio-postgres:5432/helpdesk`. Migraciones con `prisma migrate deploy` en el contenedor `migrate`. |
@@ -1261,7 +1261,7 @@ internet ─ 80/443 ─ │ portfolio-caddy ─┬─ soporte-web:3000          
 |---|---|
 | `~/portfolio/secrets.env` | Compartido (ya existe): `ACME_EMAIL` y credenciales de R2 para backups (`BACKUP_BUCKET`, `AWS_*`) |
 | `~/portfolio/infra/.env` | Compartido (ya existe): `PORTFOLIO_DIR`, `POSTGRES_PASSWORD` |
-| `~/portfolio/soporte/api.env` | Propio. Lo crea `deploy/setup-vps.sh` generando los secretos sin mostrarlos: `NODE_ENV=production`, `PORT=4000`, `DATABASE_URL` (la agrega `bootstrap-project-db.sh`), `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `WEB_ORIGIN=https://soporte.alexis-cruz.website`, `R2_*` (`R2_PREFIX=soporte`), `RESEND_API_KEY`, `MAIL_FROM`, `RESEND_WEBHOOK_SECRET`, `INBOUND_EMAIL_ADDRESS`, `GEMINI_API_KEY`, `GEMINI_MODEL` |
+| `~/portfolio/soporte/api.env` | Propio. Lo crea `deploy/setup-vps.sh` generando los secretos sin mostrarlos: `NODE_ENV=production`, `PORT=4000`, `DATABASE_URL` (la agrega `bootstrap-project-db.sh`), `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `WEB_ORIGIN=https://mesadeayuda.alexis-cruz.website`, `R2_*` (`R2_PREFIX=soporte`), `RESEND_API_KEY`, `MAIL_FROM`, `RESEND_WEBHOOK_SECRET`, `INBOUND_EMAIL_ADDRESS`, `GEMINI_API_KEY`, `GEMINI_MODEL` |
 
 **Primer deploy (manual, por SSH como `deploy`):**
 
@@ -1271,7 +1271,7 @@ cd ~/apps/soporte
 bash deploy/setup-vps.sh     # crea ~/portfolio/soporte/api.env
 bash deploy/deploy.sh        # base del proyecto + build + migraciones + arranque + Caddy
 bash deploy/app.sh run --rm migrate pnpm exec prisma db seed   # recarga los datos demo (deploy.sh ya lo hace en cada deploy)
-curl https://soporte.alexis-cruz.website/api/v1/health
+curl https://mesadeayuda.alexis-cruz.website/api/v1/health
 ```
 
 El repo es privado: el checkout de `~/apps/soporte` necesita acceso de lectura a GitHub desde la VPS para el `git clone` y los `git fetch` de cada deploy (las mismas credenciales que usan los otros proyectos, o una *deploy key* de solo lectura y la URL `git@github.com:…`).
@@ -1286,7 +1286,7 @@ El repo es privado: el checkout de `~/apps/soporte` necesita acceso de lectura a
 | Variable | `VPS_HOST` | IP o dominio de la VPS (igual que los otros proyectos) |
 | Variable | `VPS_USER` | `deploy` |
 | Variable | `VPS_SSH_FINGERPRINT` | Huella del host (igual que los otros proyectos) |
-| Variable | `PUBLIC_URL` | `https://soporte.alexis-cruz.website` |
+| Variable | `PUBLIC_URL` | `https://mesadeayuda.alexis-cruz.website` |
 | Variable | `DEPLOY_ENABLED` | `true`, recién después de que el primer deploy manual funcione |
 
 Las imágenes se construyen en la VPS: evitar pushear a `main` de dos proyectos a la vez.
@@ -1384,10 +1384,10 @@ Estimaciones para una persona trabajando a tiempo parcial. **MVP = Etapas 0 a 5.
 
 | Rol | Email | Contraseña |
 |---|---|---|
-| Admin | `admin@demo.helpdesk` | `Demo1234!` |
-| Supervisor | `supervisor@demo.helpdesk` | `Demo1234!` |
-| Agente | `agente@demo.helpdesk` | `Demo1234!` |
-| Cliente | `cliente@demo.helpdesk` | `Demo1234!` |
+| Admin | `admin@demo.mesadeayuda` | `Demo1234!` |
+| Supervisor | `supervisor@demo.mesadeayuda` | `Demo1234!` |
+| Agente | `agente@demo.mesadeayuda` | `Demo1234!` |
+| Cliente | `cliente@demo.mesadeayuda` | `Demo1234!` |
 
 Agregar en el login botones "Entrar como …" para que un reclutador pruebe cada rol con un clic: inician la sesión directamente, sin completar el formulario. Un job nocturno (o un botón de admin) puede restaurar el seed para que el demo no quede desordenado.
 
@@ -1425,7 +1425,7 @@ R2_PREFIX=soporte                       # las claves quedan en soporte/{dev|prod
 R2_ACCESS_KEY_ID=
 R2_SECRET_ACCESS_KEY=
 RESEND_API_KEY=
-MAIL_FROM=soporte@demo.helpdesk
+MAIL_FROM=soporte@demo.mesadeayuda
 RESEND_WEBHOOK_SECRET=                 # email entrante: hacen falta esta, la dirección y RESEND_API_KEY
 INBOUND_EMAIL_ADDRESS=
 GEMINI_API_KEY=                        # Google AI Studio; vacío = sin IA

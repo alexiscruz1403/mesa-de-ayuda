@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 /*
- * HelpDesk design tokens: Emil Kowalski direction, Grafito palette (docs/DESIGN.md §2–§4, §9).
+ * Mesa de ayuda design tokens: Emil Kowalski direction, Grafito palette (docs/DESIGN.md §2–§4, §9).
  * Components only use these tokens, never a literal color, radius or shadow.
  * Theme switches with [data-theme] on <html> (next-themes).
  */
@@ -113,7 +113,7 @@
   --shadow-focus-value:
     0 0 0 1px var(--accent), 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent);
 
-  /* shadcn/ui variables mapped to HelpDesk tokens (DESIGN §14). */
+  /* shadcn/ui variables mapped to Mesa de ayuda tokens (DESIGN §14). */
   --background: var(--bg);
   --foreground: var(--ink);
   --card: var(--surface);
@@ -286,7 +286,7 @@
   }
 }
 
-/* Sonner toasts with the HelpDesk surfaces (DESIGN §6.7). */
+/* Sonner toasts with the Mesa de ayuda surfaces (DESIGN §6.7). */
 [data-sonner-toaster] {
   --normal-bg: var(--surface-pop);
   --normal-text: var(--ink);

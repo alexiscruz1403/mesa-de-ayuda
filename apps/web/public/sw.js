@@ -3,7 +3,7 @@
  * their scripts, styles and fonts. The pages hold no data (tickets are in IndexedDB, managed by the
  * app) and nothing under /api is ever stored. A page that was not kept shows /offline.html.
  */
-const FALLBACK_CACHE = 'helpdesk-offline-v2';
+const FALLBACK_CACHE = 'helpdesk-offline-v3';
 // The app deletes this one on sign-out (lib/offline/persist.ts).
 const PAGES_CACHE = 'helpdesk-pages';
 const ASSETS_CACHE = 'helpdesk-assets';

@@ -12,7 +12,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         <div className="flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5 rounded-md font-semibold">
             <Logo />
-            HelpDesk
+            Mesa de ayuda
           </Link>
           <ThemeToggle />
         </div>

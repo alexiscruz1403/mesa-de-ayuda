@@ -1,5 +1,5 @@
 /*
- * HelpDesk chat widget (stage 7). Paste it in any site:
+ * Mesa de ayuda chat widget (stage 7). Paste it in any site:
  *   <script src="https://YOUR-HELPDESK/widget.js" async></script>
  * Options: data-position="left" | "right" (default) and data-label="Chat".
  * No dependencies: a floating button and an iframe with the conversation, loaded on first use.

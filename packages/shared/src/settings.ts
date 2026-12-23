@@ -17,7 +17,7 @@ export const publicSettingsSchema = z.object({
 });
 export type PublicSettings = z.infer<typeof publicSettingsSchema>;
 
-export const DEFAULT_COMPANY_NAME = 'HelpDesk';
+export const DEFAULT_COMPANY_NAME = 'Mesa de ayuda';
 
 const daysSchema = z
   .number({ error: 'Escribí una cantidad de días' })

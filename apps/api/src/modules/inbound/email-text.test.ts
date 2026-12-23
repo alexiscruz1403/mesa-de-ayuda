@@ -65,7 +65,7 @@ describe('threads and automatic emails', () => {
       'b@x',
       'a@x',
     ]);
-    expect(ticketNumberInSubject('Re: Recibimos tu consulta #1042 · HelpDesk')).toBe(1042);
+    expect(ticketNumberInSubject('Re: Recibimos tu consulta #1042 · Mesa de ayuda')).toBe(1042);
     expect(ticketNumberInSubject('Problema #1')).toBeNull();
   });
 

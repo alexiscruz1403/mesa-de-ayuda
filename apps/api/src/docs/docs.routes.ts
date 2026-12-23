@@ -19,7 +19,8 @@ export function docsRoutes(version: string): Router {
   // swagger-ui-express would redirect back. A <base> keeps the relative asset URLs working.
   const html = swaggerUi
     .generateHTML(document, {
-      customSiteTitle: 'HelpDesk API',
+      customSiteTitle: 'Mesa de ayuda API',
+      customfavIcon: '/favicon.ico',
       swaggerOptions: { persistAuthorization: true, docExpansion: 'none', tagsSorter: 'alpha' },
     })
     .replace('<head>', `<head><base href="${API_PREFIX}/docs/">`);

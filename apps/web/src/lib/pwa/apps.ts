@@ -17,26 +17,26 @@ const dashboard = { name: 'Dashboard', url: '/app/dashboard' };
 /** One installable app per role (SPEC §5.8). The name only identifies it: the session decides access. */
 export const roleApps: Record<Role, RoleApp> = {
   admin: {
-    name: 'HelpDesk Administración',
-    shortName: 'Admin HelpDesk',
+    name: 'Mesa de ayuda Administración',
+    shortName: 'Admin Mesa',
     description: 'Usuarios, equipos, SLA y configuración del soporte.',
     shortcuts: [inbox, dashboard, { name: 'Usuarios', url: '/app/admin/users' }],
   },
   supervisor: {
-    name: 'HelpDesk Supervisor',
-    shortName: 'Supervisor HelpDesk',
+    name: 'Mesa de ayuda Supervisor',
+    shortName: 'Supervisor Mesa',
     description: 'Tickets de todos los equipos, métricas y reglas de asignación.',
     shortcuts: [inbox, dashboard, newTicket],
   },
   agent: {
-    name: 'HelpDesk Agente',
-    shortName: 'Agente HelpDesk',
+    name: 'Mesa de ayuda Agente',
+    shortName: 'Agente Mesa',
     description: 'Bandeja de tickets, respuestas y vencimientos de SLA.',
     shortcuts: [inbox, newTicket],
   },
   customer: {
-    name: 'HelpDesk Cliente',
-    shortName: 'Cliente HelpDesk',
+    name: 'Mesa de ayuda Cliente',
+    shortName: 'Cliente Mesa',
     description: 'Tus consultas al soporte y sus respuestas.',
     shortcuts: [
       { name: 'Mis tickets', url: '/portal/tickets' },

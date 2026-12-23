@@ -1,12 +1,12 @@
-# HelpDesk
+# Mesa de ayuda
 
 Customer support platform built as a portfolio project, a Zendesk/Freshdesk-style helpdesk at a
 smaller scale. Customers open tickets from a portal and chat with the agent in real time; agents
 work a shared inbox organized by departments and teams, with priorities, SLA timers and automatic
 assignment; supervisors follow the team's performance on a dashboard.
 
-**Live demo: <https://soporte.alexis-cruz.website>** · API docs:
-[`/api/v1/docs`](https://soporte.alexis-cruz.website/api/v1/docs)
+**Live demo: <https://mesadeayuda.alexis-cruz.website>** · API docs:
+[`/api/v1/docs`](https://mesadeayuda.alexis-cruz.website/api/v1/docs)
 
 The UI is in Spanish (the target market is Argentina); code, API and docs are in English.
 
@@ -22,17 +22,17 @@ The UI is in Spanish (the target market is Argentina); code, API and docs are in
 
 The login page has one-click buttons for each role. The demo data is reseeded periodically.
 
-| Role       | Email                      | Password    | What to look at                                  |
-| ---------- | -------------------------- | ----------- | ------------------------------------------------ |
-| Admin      | `admin@demo.helpdesk`      | `Demo1234!` | Users, departments, SLA policies, business hours |
-| Supervisor | `supervisor@demo.helpdesk` | `Demo1234!` | Dashboard, every team's tickets, routing rules   |
-| Agent      | `agente@demo.helpdesk`     | `Demo1234!` | Inbox, replies, internal notes, SLA timers       |
-| Customer   | `cliente@demo.helpdesk`    | `Demo1234!` | Portal: open a ticket and chat with the agent    |
+| Role       | Email                         | Password    | What to look at                                  |
+| ---------- | ----------------------------- | ----------- | ------------------------------------------------ |
+| Admin      | `admin@demo.mesadeayuda`      | `Demo1234!` | Users, departments, SLA policies, business hours |
+| Supervisor | `supervisor@demo.mesadeayuda` | `Demo1234!` | Dashboard, every team's tickets, routing rules   |
+| Agent      | `agente@demo.mesadeayuda`     | `Demo1234!` | Inbox, replies, internal notes, SLA timers       |
+| Customer   | `cliente@demo.mesadeayuda`    | `Demo1234!` | Portal: open a ticket and chat with the agent    |
 
 Open the customer and the agent in two browser windows (one of them private) to watch messages,
 typing indicators and status changes arrive live.
 
-To try the chat widget as a visitor, open the [sample site](https://soporte.alexis-cruz.website/demo)
+To try the chat widget as a visitor, open the [sample site](https://mesadeayuda.alexis-cruz.website/demo)
 and answer from the console as the supervisor.
 
 ## Features

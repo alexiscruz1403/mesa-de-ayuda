@@ -27,7 +27,7 @@ describe('InstallBanner', () => {
     expect(banner()).toBeNull();
     const event = offer();
     expect(event.defaultPrevented).toBe(true);
-    expect(banner()).toHaveTextContent('Instalá HelpDesk Agente');
+    expect(banner()).toHaveTextContent('Instalá Mesa de ayuda Agente');
     await userEvent.click(screen.getByRole('button', { name: 'Instalar' }));
     expect(event.prompt).toHaveBeenCalledOnce();
     expect(banner()).toBeNull();
@@ -39,7 +39,7 @@ describe('InstallBanner', () => {
     await userEvent.click(screen.getByRole('button', { name: /^Cerrar/ }));
     expect(banner()).toBeNull();
     rerender(<InstallBanner role="customer" />);
-    expect(banner()).toHaveTextContent('HelpDesk Cliente');
+    expect(banner()).toHaveTextContent('Mesa de ayuda Cliente');
 
     const now = Date.now();
     vi.spyOn(Date, 'now').mockReturnValue(now + 29 * DAY);

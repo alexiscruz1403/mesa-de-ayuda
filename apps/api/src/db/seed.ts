@@ -33,8 +33,13 @@ async function main(): Promise<void> {
 
         await tx.setting.upsert({
           where: { key: 'company_name' },
-          create: { key: 'company_name', value: 'HelpDesk Demo' },
+          create: { key: 'company_name', value: 'Mesa de ayuda Demo' },
           update: {},
+        });
+        // Databases seeded before the rebranding keep their row: rename it unless someone edited it.
+        await tx.setting.updateMany({
+          where: { key: 'company_name', value: { equals: 'HelpDesk Demo' } },
+          data: { value: 'Mesa de ayuda Demo' },
         });
         for (const [key, value] of [
           ['reopen_window_days', 7],
@@ -53,17 +58,17 @@ async function main(): Promise<void> {
         ) =>
           tx.user.create({ data: { email, fullName, role, passwordHash, maxActiveTickets: 10 } });
 
-        await staff('admin@demo.helpdesk', 'Valeria Admin', 'admin');
+        await staff('admin@demo.mesadeayuda', 'Valeria Admin', 'admin');
         const supervisor = await staff(
-          'supervisor@demo.helpdesk',
+          'supervisor@demo.mesadeayuda',
           'Martín Supervisor',
           'supervisor',
         );
         const agents = [
-          await staff('agente@demo.helpdesk', 'Lucía Fernández', 'agent'),
-          await staff('agente2@demo.helpdesk', 'Diego Romero', 'agent'),
-          await staff('agente3@demo.helpdesk', 'Sofía Herrera', 'agent'),
-          await staff('agente4@demo.helpdesk', 'Tomás Medina', 'agent'),
+          await staff('agente@demo.mesadeayuda', 'Lucía Fernández', 'agent'),
+          await staff('agente2@demo.mesadeayuda', 'Diego Romero', 'agent'),
+          await staff('agente3@demo.mesadeayuda', 'Sofía Herrera', 'agent'),
+          await staff('agente4@demo.mesadeayuda', 'Tomás Medina', 'agent'),
         ] as const;
 
         const support = await tx.department.create({
@@ -113,7 +118,7 @@ async function main(): Promise<void> {
 
         const demoCustomer = await tx.customer.create({
           data: {
-            email: 'cliente@demo.helpdesk',
+            email: 'cliente@demo.mesadeayuda',
             fullName: 'Carolina Cliente',
             phone: '+54 11 5555-0101',
             passwordHash,

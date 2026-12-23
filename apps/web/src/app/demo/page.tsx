@@ -5,7 +5,7 @@ import { WidgetLoader } from '@/components/demo/widget-loader';
 
 export const metadata: Metadata = {
   title: 'Sitio de ejemplo',
-  description: 'Un comercio ficticio con el widget de chat de HelpDesk.',
+  description: 'Un comercio ficticio con el widget de chat de Mesa de ayuda.',
   robots: { index: false },
 };
 
@@ -37,7 +37,7 @@ export default function DemoPage() {
       <p className="bg-surface-3 px-[var(--pad)] py-2 text-center text-[12.5px] text-ink-2">
         Comercio ficticio para probar el widget de chat.{' '}
         <Link href="/" className="font-medium text-ink underline underline-offset-2">
-          Volver a HelpDesk
+          Volver a Mesa de ayuda
         </Link>
       </p>
       <main className="mx-auto max-w-[960px] px-[var(--pad)] pt-6 pb-28">
