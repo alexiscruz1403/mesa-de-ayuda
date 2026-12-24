@@ -171,6 +171,14 @@ function plainStory(accept: (story: Story, id: string) => boolean = () => true) 
   }
 }
 
+/** The delays derive from the id: with a random one, now and then the answer misses the SLA. */
+function punctualId(): string {
+  const random = seededRandom(13);
+  let id = randomId(random);
+  while (lateness(id, 'medium')) id = randomId(random);
+  return id;
+}
+
 const carolina = { id: DEMO_CUSTOMER.id, kind: 'customer' as const, role: 'customer' as const };
 
 /** Creates a scripted ticket of the demo customer, already assigned to a simulated agent. */
@@ -330,6 +338,7 @@ describe('simulator', () => {
     const actor = { id: visitor.id, kind: 'customer' as const, role: 'customer' as const };
     await new PresenceService(db, bus).set(TEAM.level1.members[0]!.id, 'online');
     const ticket = await tickets.createAsCustomer(actor, {
+      id: punctualId(),
       subject: 'No puedo entrar a mi cuenta',
       description: 'Me dice que la contraseña no es correcta.',
       categoryId: CATEGORY.access.id,
