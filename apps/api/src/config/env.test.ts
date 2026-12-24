@@ -48,3 +48,14 @@ describe('APP_URL', () => {
     );
   });
 });
+
+describe('DEMO_MODE', () => {
+  it('is off unless it says exactly "true"', () => {
+    expect(parseEnv({ DATABASE_URL }).DEMO_MODE).toBe(false);
+    expect(parseEnv({ DATABASE_URL, DEMO_MODE: '' }).DEMO_MODE).toBe(false);
+    expect(parseEnv({ DATABASE_URL, DEMO_MODE: 'false' }).DEMO_MODE).toBe(false);
+    expect(parseEnv({ DATABASE_URL, DEMO_MODE: 'true' }).DEMO_MODE).toBe(true);
+    // It deletes everything every night: a typo must not turn it on.
+    expect(() => parseEnv({ DATABASE_URL, DEMO_MODE: '1' })).toThrow(/DEMO_MODE/);
+  });
+});

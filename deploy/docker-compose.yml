@@ -12,6 +12,8 @@ services:
     <<: *api-env
     environment:
       REDIS_URL: redis://soporte-redis:6379
+      # Simulated activity, and every midnight (Argentina) all the data is deleted and seeded again.
+      DEMO_MODE: 'true'
     # Only orders the start: if Redis goes down later, the API keeps reading from PostgreSQL.
     depends_on: [redis]
     restart: unless-stopped

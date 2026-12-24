@@ -52,6 +52,17 @@ const envSchema = z.object({
       .regex(/^[a-z0-9.-]+$/i, 'GEMINI_MODEL es solo el nombre del modelo')
       .default('gemini-3.5-flash-lite'),
   ),
+  /**
+   * Public demo: simulates the activity of the seeded accounts and, every midnight in Argentina,
+   * DELETES all the data and loads the demo again.
+   */
+  DEMO_MODE: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
+  ),
   LOG_LEVEL: optional(z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])),
 });
 

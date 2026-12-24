@@ -43,6 +43,22 @@ export interface RealtimeDeps {
   offlineDelayMs?: number;
 }
 
+/** What the server itself needs from the sockets (the live demo). */
+export interface LiveSockets {
+  isConnected(kind: Actor['kind'], id: string): boolean;
+  /** Somebody has this conversation on screen. */
+  isWatched(ticketId: string): boolean;
+  typing(signal: {
+    ticketId: string;
+    actor: Actor;
+    name: string;
+    isTyping: boolean;
+    isInternal: boolean;
+  }): void;
+  /** Drops every connection. The clients connect again on their own. */
+  reconnectAll(): void;
+}
+
 const ticketPayload = z.object({ ticketId: z.uuid() });
 const typingPayload = ticketPayload.extend({ isInternal: z.boolean().optional() });
 const readPayload = ticketPayload.extend({ messageId: z.uuid() });
@@ -233,9 +249,35 @@ export function createRealtime(deps: RealtimeDeps) {
     });
   }
 
+  const occupied = (room: string) => io.sockets.adapter.rooms.has(room);
+  const live: LiveSockets = {
+    isConnected: (kind, id) => occupied(kind === 'customer' ? rooms.customer(id) : rooms.user(id)),
+    isWatched: (ticketId) => occupied(rooms.ticket(ticketId)) || occupied(rooms.widget(ticketId)),
+    typing({ ticketId, actor, name, isTyping, isInternal }) {
+      const room = isInternal ? rooms.ticketStaff(ticketId) : rooms.ticket(ticketId);
+      const authorType = actor.kind === 'customer' ? 'customer' : 'user';
+      io.to(room).emit('typing', {
+        ticketId,
+        authorType,
+        id: actor.id,
+        name,
+        isTyping,
+        isInternal,
+      });
+      if (actor.kind === 'staff' && !isInternal) {
+        io.to(rooms.widget(ticketId)).emit('widget:typing', { isTyping });
+      }
+    },
+    reconnectAll() {
+      // Closing the transport, not the socket: after a `disconnect()` clients do not come back.
+      for (const socket of io.sockets.sockets.values()) socket.conn.close();
+    },
+  };
+
   return {
     io,
     presence,
+    live,
     async close() {
       presence.stop();
       await io.close();

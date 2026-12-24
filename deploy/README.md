@@ -51,6 +51,20 @@ API with `bash deploy/app.sh up -d api`.
   `RESEND_WEBHOOK_SECRET` (its signing secret) and `INBOUND_EMAIL_ADDRESS`. Received emails count
   towards the plan's quota.
 
+## Live demo
+
+`docker-compose.yml` starts the API with `DEMO_MODE=true`:
+
+- Simulated customers and staff work on the tickets all day. An account somebody signed in with is left
+  alone until they sign out, or up to 20 minutes after they close the tab.
+- At midnight in Argentina every table is emptied and seeded again, which locks the database for about
+  5 seconds. Every session ends: a page left open asks to sign in again within 15 minutes. The files under `soporte/prod/` in R2 without a row in the database are deleted. `backups/soporte/` and
+  the other projects are never touched. If the API was down at midnight, it happens when it starts.
+- Emails to the demo accounts are dropped; visitors still get theirs.
+
+To turn it off, set `DEMO_MODE: 'false'` in the compose file and run `bash deploy/app.sh up -d api`. To
+force a reset, run the last command of [Useful commands](#useful-commands).
+
 ## Next deploys (GitHub Actions)
 
 The `deploy` job in `.github/workflows/ci.yml` runs after `ci`, only on pushes to `main` and when the

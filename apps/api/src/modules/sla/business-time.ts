@@ -92,8 +92,20 @@ const weekDay = (date: LocalDate) =>
 const pad = (n: number) => String(n).padStart(2, '0');
 const isoDate = (date: LocalDate) => `${date.year}-${pad(date.month)}-${pad(date.day)}`;
 
+/** Asking for the same days over and over is the slow part, so each calendar remembers them. */
+const knownIntervals = new WeakMap<Calendar, Map<string, [number, number][]>>();
+
 /** The working intervals of a local date, as instants, in order. Holidays have none. */
 function intervalsOn(date: LocalDate, calendar: Calendar): [number, number][] {
+  let known = knownIntervals.get(calendar);
+  if (!known) knownIntervals.set(calendar, (known = new Map()));
+  const key = isoDate(date);
+  let intervals = known.get(key);
+  if (!intervals) known.set(key, (intervals = computeIntervals(date, calendar)));
+  return intervals;
+}
+
+function computeIntervals(date: LocalDate, calendar: Calendar): [number, number][] {
   if (calendar.holidays?.has(isoDate(date))) return [];
   const day = weekDay(date);
   return calendar.slots

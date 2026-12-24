@@ -12,7 +12,9 @@ import { EventBus } from './lib/event-bus';
 import { createStorage } from './lib/storage';
 import { startJobs } from './jobs/scheduler';
 import type { AutomationService } from './modules/automation/automation.service';
+import { DemoMailer, createDemo } from './modules/demo';
 import type { InboundService } from './modules/inbound/inbound.service';
+import type { MessagesService } from './modules/messages/messages.service';
 import { runSlaCheck } from './modules/sla/sla.job';
 import { runAutoClose } from './modules/tickets/auto-close.job';
 import { createRealtime } from './realtime/socket';
@@ -24,7 +26,8 @@ async function main(): Promise<void> {
   const prisma = createPrisma(env.DATABASE_URL);
   const storage = createStorage(env);
   if (!storage) logger.warn('R2 is not configured: attachments are disabled');
-  const mailer = createMailer(env, logger);
+  const realMailer = createMailer(env, logger);
+  const mailer = env.DEMO_MODE ? new DemoMailer(realMailer) : realMailer;
   if (mailer.kind !== 'resend') {
     logger.warn('RESEND_API_KEY is empty: emails are written to the log instead of being sent');
   }
@@ -39,12 +42,14 @@ async function main(): Promise<void> {
 
   const bus = new EventBus(logger);
   let automation: AutomationService | undefined;
+  let messages: MessagesService | undefined;
   let inbound: InboundService | null = null;
   const app = createApp({
     bus,
     cache,
     onServices: (services) => {
       automation = services.automation;
+      messages = services.messages;
       inbound = services.inbound;
     },
     env,
@@ -90,14 +95,29 @@ async function main(): Promise<void> {
     logger,
   );
 
+  const demo =
+    env.DEMO_MODE && automation && messages
+      ? createDemo({
+          db: prisma,
+          bus,
+          cache,
+          storage,
+          logger,
+          live: realtime.live,
+          automation,
+          messages,
+        })
+      : null;
+  if (demo) logger.info('DEMO_MODE is on: simulated activity and a data reset every midnight');
+  demo?.start();
+
   let closing = false;
   const shutdown = (signal: string) => {
     if (closing) return;
     closing = true;
     logger.info({ signal }, 'Shutting down');
     // Closing Socket.IO also closes the http.Server.
-    void jobs
-      .stop()
+    void Promise.all([jobs.stop(), demo?.stop()])
       .then(() => realtime.close())
       .finally(() => {
         cache.close();

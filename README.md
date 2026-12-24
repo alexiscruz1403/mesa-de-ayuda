@@ -20,7 +20,10 @@ The UI is in Spanish (the target market is Argentina); code, API and docs are in
 
 ## Try it
 
-The login page has one-click buttons for each role. The demo data is reseeded periodically.
+The login page has one-click buttons for each role. The demo is alive: simulated customers and agents
+open tickets, chat and miss an SLA now and then while you look. Sign in as one of them and that person
+stops acting on their own until you sign out (the admin stops nobody). Everything is deleted and
+seeded again every midnight, Argentina time.
 
 | Role       | Email                         | Password    | What to look at                                  |
 | ---------- | ----------------------------- | ----------- | ------------------------------------------------ |
@@ -162,6 +165,10 @@ UPDATE`, so two tickets arriving at the same time never read the same round-robi
 - **Webhooks are stored first.** The inbound email webhook checks the signature, saves a row and
   answers; the work happens later with retries, and closing the row in the ticket's transaction keeps
   a repeated event from opening two tickets.
+- **A demo that plays itself.** With `DEMO_MODE=true` a cycle of a few seconds looks at the tickets and
+  does what should have happened by now, through the same services as a real user. The story of each
+  ticket and its delays derive from a hash of its id, so there is nothing to store, the seed and the
+  simulator agree, and a restart neither loses nor repeats a step.
 - **AI never blocks a ticket.** If Gemini fails, runs out of quota or takes over 6 seconds, the ticket
   is created unclassified. Google may use free-tier content to improve its products, so names,
   companies and internal notes are never sent, and emails and long numbers are masked.
@@ -176,9 +183,12 @@ pnpm db:up                                  # PostgreSQL 17 on localhost:5434 an
 cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env
 pnpm db:migrate                             # applies the Prisma migrations to helpdesk
-pnpm db:seed                                # demo users and ~800 tickets over the last 90 days
+pnpm db:seed                                # demo users and ~4,700 tickets over the last 90 days
 pnpm dev                                    # web on http://localhost:3002, API on http://localhost:4002
 ```
+
+To see the demo move by itself, set `DEMO_MODE=true` in `apps/api/.env`. It deletes all the local data
+and the files under `soporte/dev/` once a day.
 
 API docs run locally at <http://localhost:4002/api/v1/docs>. Without `RESEND_API_KEY` emails are
 written to the API log; without R2 credentials attachments are disabled.

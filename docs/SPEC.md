@@ -32,6 +32,7 @@
   - [5.6 Automatización de asignaciones](#56-automatización-de-asignaciones)
   - [5.7 Widget de chat, email entrante e IA](#57-widget-de-chat-email-entrante-e-ia)
   - [5.8 Frontend (Next.js)](#58-frontend-nextjs)
+  - [5.9 Demo viva (`DEMO_MODE=true`)](#59-demo-viva-demo_modetrue)
 - [6. Endpoints REST](#6-endpoints-rest)
   - [Auth](#auth)
   - [Usuarios (personal)](#usuarios-personal)
@@ -845,7 +846,7 @@ apps/api/src/
 ├── config/env.ts             # variables de entorno validadas con Zod
 ├── db/
 │   ├── prisma.ts             # cliente Prisma
-│   └── seed.ts               # datos demo (agentes, clientes, 500 tickets)
+│   └── seed.ts               # CLI que carga los datos demo (modules/demo/seed)
 ├── middlewares/
 │   ├── authenticate.ts       # verifica JWT → req.auth
 │   ├── authorize.ts          # authorize('tickets:update')
@@ -880,6 +881,7 @@ apps/api/src/
 │   ├── settings/
 │   ├── widget/               # chat embebible
 │   ├── inbound/              # webhook de email → ticket o mensaje
+│   ├── demo/                 # seeds, actividad simulada y reinicio diario
 │   └── ai/                   # clasificación y sugerencia de respuesta
 ├── realtime/
 │   ├── socket.ts             # init, middleware de auth del socket
@@ -1037,6 +1039,23 @@ apps/web/src/
   - *Envíos:* mensajes, notas y tickets nuevos, sin adjuntos, esperan en una cola. Al volver: renovar la sesión → enviar en orden, desde una sola pestaña → pedir todo de nuevo. Con un error de red, 429 o 5xx se reintenta; con otro 4xx (o cinco 5xx) queda «No se pudo enviar» con el motivo, y nunca se descarta solo. La app tiene que estar abierta.
   - Lo demás queda deshabilitado sin conexión.
 - Bandeja con tabla virtualizada si hay muchos tickets (TanStack Table).
+
+### 5.9 Demo viva (`DEMO_MODE=true`)
+
+Un ciclo de 15 segundos (`demo-runner.ts`) que nunca se superpone. Primero revisa el reinicio y después simula.
+
+**Actividad simulada**
+- Solo actúan las cuentas del seed, con los mismos servicios que usa la app: valen sus permisos, historial, SLA, notificaciones y sockets.
+- El guion de cada ticket, sus variables y sus demoras se derivan del id. No se guarda nada extra, y reiniciar la API no pierde ni repite pasos.
+- Los clientes abren tickets, responden, califican y a veces reabren. Los agentes ajustan prioridad y etiquetas, responden y dejan notas internas. Los supervisores derivan, reasignan y comentan los vencidos. Cerca del 12 % de los tickets no cumple el SLA.
+- **Una cuenta en uso no actúa sola.** Está en uso si tiene un socket conectado o una sesión vigente iniciada o renovada hace menos de 20 minutos. Al cerrar sesión vuelve en el ciclo siguiente. Entrar como admin no frena nada.
+- Los agentes simulados responden a los visitantes con textos generales por categoría. Nunca se escribe en nombre de una cuenta creada por un visitante.
+- No usa IA y no manda emails a las cuentas del seed.
+
+**Reinicio diario**
+- Compara el día argentino de `settings.demo_seeded_at` con el actual. Si cambió, vacía todas las tablas y carga el seed en una transacción con `pg_advisory_xact_lock`; si la API estaba apagada a medianoche, lo hace al arrancar.
+- Después invalida la caché, corta los sockets y borra de `soporte/{env}/` los archivos sin registro en `attachments`. Si R2 falla, reintenta.
+- Todas las sesiones terminan. Una pantalla abierta vuelve al login cuando vence su token de acceso (15 minutos como máximo).
 
 ---
 
@@ -1217,7 +1236,7 @@ Base: `/api/v1`. JSON. Paginación por cursor: `?limit=25&cursor=<opaque>` → `
 | Seguridad | **helmet**, **cors**, **express-rate-limit** | |
 | Logs | **pino** + **pino-http** | |
 | Docs API | **zod-to-openapi** + **swagger-ui-express** | OpenAPI generado desde los esquemas Zod. |
-| Seed | **@faker-js/faker** | Datos demo realistas. |
+| Seed | Guiones propios | Conversaciones creíbles que comparten el seed y la actividad simulada. |
 
 ### Calidad y herramientas
 | Necesidad | Elección |
@@ -1377,6 +1396,7 @@ Estimaciones para una persona trabajando a tiempo parcial. **MVP = Etapas 0 a 5.
 - [x] Creación de tickets por email entrante (webhook de Resend).
 - [x] Modo oscuro.
 - [x] Sugerencia de respuesta y clasificación automática de tickets con IA (Google Gemini, nivel gratis).
+- [x] Demo viva: seeds completos, actividad simulada y reinicio diario (sección 5.9).
 
 ---
 
@@ -1389,7 +1409,9 @@ Estimaciones para una persona trabajando a tiempo parcial. **MVP = Etapas 0 a 5.
 | Agente | `agente@demo.mesadeayuda` | `Demo1234!` |
 | Cliente | `cliente@demo.mesadeayuda` | `Demo1234!` |
 
-Agregar en el login botones "Entrar como …" para que un reclutador pruebe cada rol con un clic: inician la sesión directamente, sin completar el formulario. Un job nocturno (o un botón de admin) puede restaurar el seed para que el demo no quede desordenado.
+Agregar en el login botones "Entrar como …" para que un reclutador pruebe cada rol con un clic: inician la sesión directamente, sin completar el formulario. Cada medianoche argentina se borra todo y se vuelve a cargar el seed (sección 5.9).
+
+El seed carga 90 días de tickets, con los últimos 7 completos (conversaciones, notas internas, adjuntos). La mayoría son de **Bodegón Tano** y **Ruta Nacional**, los otros proyectos del portfolio.
 
 ---
 
@@ -1430,6 +1452,7 @@ RESEND_WEBHOOK_SECRET=                 # email entrante: hacen falta esta, la di
 INBOUND_EMAIL_ADDRESS=
 GEMINI_API_KEY=                        # Google AI Studio; vacío = sin IA
 GEMINI_MODEL=gemini-3.5-flash-lite
+DEMO_MODE=false                        # true: actividad simulada y borrado diario de TODOS los datos
 ```
 
 ### Variables de entorno (`apps/web/.env.example`)

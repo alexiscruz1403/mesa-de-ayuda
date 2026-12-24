@@ -1,7 +1,9 @@
 import {
   DeleteObjectCommand,
+  DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -25,6 +27,9 @@ export function keyRoot(prefix: string, nodeEnv: Env['NODE_ENV']): string {
   const stage: StorageEnv = nodeEnv === 'production' ? 'prod' : 'dev';
   return `${prefix}/${stage}`;
 }
+
+/** Most keys that one DeleteObjects request takes. */
+const DELETE_BATCH = 1000;
 
 const SAFE_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
@@ -75,6 +80,11 @@ export interface StoredObject {
   contentType: string | undefined;
 }
 
+export interface ListedObject {
+  key: string;
+  modifiedAt: Date;
+}
+
 /** What the services use; tests swap in an in-memory fake. */
 export interface ObjectStorage {
   readonly root: string;
@@ -85,6 +95,10 @@ export interface ObjectStorage {
   /** Stores bytes the API already has (files of inbound emails, stage 7). */
   upload(key: string, body: Uint8Array, contentType: string): Promise<void>;
   delete(key: string): Promise<void>;
+  /** Every object of this project, and only of this project. */
+  list(): Promise<ListedObject[]>;
+  /** Nothing is deleted if any key is outside this project's root. */
+  deleteMany(keys: readonly string[]): Promise<void>;
 }
 
 export class Storage implements ObjectStorage {
@@ -156,6 +170,41 @@ export class Storage implements ObjectStorage {
   async delete(key: string): Promise<void> {
     assertOwnKey(this.root, key);
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+  }
+
+  async list(): Promise<ListedObject[]> {
+    const objects: ListedObject[] = [];
+    let token: string | undefined;
+    do {
+      const page = await this.client.send(
+        new ListObjectsV2Command({
+          Bucket: this.bucket,
+          Prefix: `${this.root}/`,
+          ContinuationToken: token,
+        }),
+      );
+      for (const { Key, LastModified } of page.Contents ?? []) {
+        if (Key) objects.push({ key: Key, modifiedAt: LastModified ?? new Date(0) });
+      }
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+    return objects;
+  }
+
+  async deleteMany(keys: readonly string[]): Promise<void> {
+    for (const key of keys) assertOwnKey(this.root, key);
+    for (let i = 0; i < keys.length; i += DELETE_BATCH) {
+      const { Errors } = await this.client.send(
+        new DeleteObjectsCommand({
+          Bucket: this.bucket,
+          Delete: {
+            Objects: keys.slice(i, i + DELETE_BATCH).map((key) => ({ Key: key })),
+            Quiet: true,
+          },
+        }),
+      );
+      if (Errors?.length) throw new Error(`R2 kept ${Errors.length} objects: ${Errors[0]!.Code}`);
+    }
   }
 }
 

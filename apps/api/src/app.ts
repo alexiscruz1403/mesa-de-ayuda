@@ -84,6 +84,7 @@ export interface AppDeps {
   /** Receives the services the background jobs need (server.ts). */
   onServices?: (services: {
     automation: AutomationService;
+    messages: MessagesService;
     inbound: InboundService | null;
   }) => void;
 }
@@ -153,7 +154,11 @@ export function createApp(deps: AppDeps): Express {
           logger: deps.logger,
         })
       : null;
-  deps.onServices?.({ automation: automationService, inbound: inboundService });
+  deps.onServices?.({
+    automation: automationService,
+    messages: messagesService,
+    inbound: inboundService,
+  });
   const auth = authenticate(env);
   const rateLimit = env.NODE_ENV !== 'test';
 
