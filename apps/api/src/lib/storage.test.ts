@@ -1,3 +1,5 @@
+import { type IncomingMessage, createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { parseEnv } from '../config/env';
 import { AppError } from './errors';
@@ -93,5 +95,89 @@ describe('createStorage', () => {
     await expect(storage!.presignDownload('boleteria/prod/secret.pdf')).rejects.toBeInstanceOf(
       AppError,
     );
+    // One foreign key is enough to delete nothing (backups and the other projects share the bucket).
+    for (const foreign of [
+      'boleteria/prod/logo.png',
+      'backups/soporte/db.dump',
+      'soporte/dev/attachments/a.png',
+      'soporte/prod/../dev/a.png',
+    ]) {
+      await expect(
+        storage!.deleteMany(['soporte/prod/attachments/a.png', foreign]),
+      ).rejects.toBeInstanceOf(AppError);
+    }
+  });
+});
+
+describe('cleaning the bucket', () => {
+  const read = async (req: IncomingMessage) => {
+    let body = '';
+    for await (const chunk of req) body += String(chunk);
+    return body;
+  };
+
+  it('lists every page of its own prefix and deletes by batches', async () => {
+    const asked: URLSearchParams[] = [];
+    const deleted: string[] = [];
+    const batches: number[] = [];
+    let fail = false;
+    const server = createServer((req, res) => {
+      void (async () => {
+        const { searchParams } = new URL(req.url!, 'http://bucket');
+        const body = await read(req);
+        res.setHeader('Content-Type', 'application/xml');
+        if (req.method === 'POST') {
+          const keys = [...body.matchAll(/<Key>(.+?)<\/Key>/g)].map((match) => match[1]!);
+          deleted.push(...keys);
+          batches.push(keys.length);
+          const error = `<Error><Key>${keys[0]}</Key><Code>InternalError</Code></Error>`;
+          return res.end(`<DeleteResult>${fail ? error : ''}</DeleteResult>`);
+        }
+        asked.push(searchParams);
+        const second = searchParams.has('continuation-token');
+        res.end(
+          `<ListBucketResult><IsTruncated>${!second}</IsTruncated>` +
+            (second ? '' : '<NextContinuationToken>next</NextContinuationToken>') +
+            `<Contents><Key>soporte/dev/attachments/${second ? 'b' : 'a'}.png</Key>` +
+            '<LastModified>2026-11-10T03:00:00.000Z</LastModified></Contents></ListBucketResult>',
+        );
+      })();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const { port } = server.address() as AddressInfo;
+      const storage = createStorage(
+        parseEnv({
+          DATABASE_URL: 'postgresql://u:p@localhost:5434/helpdesk',
+          // An IP address as endpoint keeps the bucket in the path.
+          R2_ENDPOINT: `http://127.0.0.1:${port}`,
+          R2_BUCKET: 'portfolio',
+          R2_ACCESS_KEY_ID: 'id',
+          R2_SECRET_ACCESS_KEY: 'secret',
+        }),
+      )!;
+      const objects = await storage.list();
+      expect(objects.map((object) => object.key)).toEqual([
+        'soporte/dev/attachments/a.png',
+        'soporte/dev/attachments/b.png',
+      ]);
+      expect(objects[0]!.modifiedAt).toEqual(new Date('2026-11-10T03:00:00Z'));
+      expect(asked.map((query) => query.get('prefix'))).toEqual(['soporte/dev/', 'soporte/dev/']);
+
+      const keys = Array.from({ length: 1001 }, (_, i) => `soporte/dev/attachments/${i}.png`);
+      await storage.deleteMany(keys);
+      expect(batches).toEqual([1000, 1]);
+      expect(deleted).toEqual(keys);
+      await storage.deleteMany([]);
+      expect(batches).toHaveLength(2);
+      await expect(storage.deleteMany(['soporte/dev/../prod/a.png'])).rejects.toThrow();
+      expect(batches).toHaveLength(2);
+
+      fail = true;
+      await expect(storage.deleteMany(keys.slice(0, 1))).rejects.toThrow(/InternalError/);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
   });
 });

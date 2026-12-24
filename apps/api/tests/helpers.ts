@@ -163,7 +163,7 @@ export async function createTicket(data: {
 /** In-memory stand-in for R2: tests decide what "reached the bucket" with `put()`. */
 export class FakeStorage implements ObjectStorage {
   readonly root = 'soporte/dev';
-  readonly objects = new Map<string, StoredObject>();
+  readonly objects = new Map<string, StoredObject & { modifiedAt?: Date }>();
   readonly deleted: string[] = [];
 
   key(...segments: string[]) {
@@ -195,6 +195,18 @@ export class FakeStorage implements ObjectStorage {
   async delete(key: string) {
     this.objects.delete(key);
     this.deleted.push(key);
+  }
+
+  async list() {
+    return [...this.objects].map(([key, { modifiedAt }]) => ({
+      key,
+      modifiedAt: modifiedAt ?? new Date(0),
+    }));
+  }
+
+  async deleteMany(keys: readonly string[]) {
+    for (const key of keys) assertOwnKey(this.root, key);
+    for (const key of keys) await this.delete(key);
   }
 
   /** Simulates the browser's PUT to the signed URL. */
