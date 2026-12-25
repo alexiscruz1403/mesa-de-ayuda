@@ -815,7 +815,7 @@ Los tres proyectos del portfolio usan **un único bucket privado de Cloudflare R
 ### 5.2 Monorepo
 
 ```
-helpdesk/
+mesa-de-ayuda/
 ├── apps/
 │   ├── web/                  # Next.js
 │   └── api/                  # Express + Socket.IO
@@ -1285,7 +1285,7 @@ internet ─ 80/443 ─ │ portfolio-caddy ─┬─ soporte-web:3000          
 **Primer deploy (manual, por SSH como `deploy`):**
 
 ```bash
-git clone https://github.com/alexiscruz1403/sistema-soporte.git ~/apps/soporte
+git clone https://github.com/alexiscruz1403/mesa-de-ayuda.git ~/apps/soporte
 cd ~/apps/soporte
 bash deploy/setup-vps.sh     # crea ~/portfolio/soporte/api.env
 bash deploy/deploy.sh        # base del proyecto + build + migraciones + arranque + Caddy
