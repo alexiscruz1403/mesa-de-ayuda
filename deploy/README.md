@@ -24,7 +24,7 @@ and boletería: everything in Docker, deployed by GitHub Actions over SSH.
 ## First deploy (manual, over SSH as `deploy`)
 
 ```bash
-git clone git@github-soporte:alexiscruz1403/sistema-soporte.git ~/apps/soporte
+git clone git@github-soporte:alexiscruz1403/mesa-de-ayuda.git ~/apps/soporte
 cd ~/apps/soporte
 bash deploy/setup-vps.sh     # creates ~/portfolio/soporte/api.env with generated secrets
 bash deploy/deploy.sh        # database + build + migrations + start + Caddy
